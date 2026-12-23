@@ -21,15 +21,15 @@ typedef struct {
 } Smp;
 typedef struct { uint8_t n, on, loop, sus, carry, filt; uint8_t lb, le, sb, se; int8_t v[26]; uint16_t t[26]; } Env;
 typedef struct {
-    uint8_t nna, dct, dca, haspan, pan, gv, ifc, ifr, pps, ppc; int fade; uint8_t nmap[120]; uint16_t smap[120]; Env e[3];
+    uint8_t rv, rp, nna, dct, dca, haspan, pan, gv, ifc, ifr, pps, ppc; int fade; uint8_t nmap[120]; uint16_t smap[120]; Env e[3];
 } Ins;
-typedef struct { double t; int val; uint8_t on, stuck; } EPos;
+typedef struct { double t; int val; uint8_t on, stuck, hold, run; } EPos;
 typedef struct {
-    Smp *s; Ins *i; int64_t pos; double P, c5; int note, dir, vol, cvol, ch; float ocv; float pan; uint8_t on, off, fading, bg, surround, idle, rel; Smp *nxt; double fade;
+    Smp *s; Ins *i; int64_t pos; double P, c5; int note, dir, vol, cvol, ch; float ocv, swing; float pan; uint8_t on, off, fading, bg, surround, idle, rel, nocarry; Smp *nxt; double fade;
     EPos e[3]; int cut, res, sfreq_ok; float fa, fb, fc, y[2][2]; float gl, gr; uint8_t fresh, fltOn; float avd; uint8_t avp; int rowvol; uint8_t stopping, looped; float lev; double fr;
 } Voice;
 typedef struct {
-    int v; Smp *s, *ds; Ins *i; int insn, note, vol, cvol, soff, ft, z0, lastz; float pan, opan, pbr; uint8_t mute, surr;
+    int v; Smp *s, *ds; Ins *i; int insn, note, vol, cvol, soff, ft, z0, lastz; float pan, opan, pbr, swing; uint8_t mute, surr;
     double tgt; int hastgt; uint8_t gspd, mvol, mporta, mporg, mvib, mvsp, vibp, vibw, mtre, mtrs, trep, trew, mpan, mpanb, pbs, pbp, pbw, mret, retc, mtrem, tremc, mS, marp, moff, hoff, mchv, mgv, mtmp, last, mfu, mfd, mxf, mxd, cutd, trems, nat, ov, osur, mfvu, mfvd, mvc, mpdn, mpup, gliss, act; int cut, res;
     int looprow, loopn; int dvib, pvib, dtre, darp, dpan, tremoff, delay; Cell cell; uint8_t macro, trg;
 } Chan;
@@ -95,7 +95,7 @@ static int load_it(M*m,const uint8_t*d,size_t n,Dec*D){
     m->nord=0; for(int i=0;i<no&&i<256;i++) m->ord[m->nord++]=d[0xC0+i];
     const uint8_t*t=d+0xC0+no; m->nins=ni; m->nsmp=ns; m->npat=np; m->ins=calloc(ni+1,sizeof(Ins)); m->smp=calloc(ns+1,sizeof(Smp)); m->pat=calloc(np+1,sizeof(Pat)); if(!m->ins||!m->smp||!m->pat) return 0;
     for(int i=1;i<=ni;i++,t+=4){ uint32_t o=r4(t); if((size_t)o+554>n) continue; const uint8_t*p=d+o; Ins*q=m->ins+i;
-        if(cmwt>=0x200){ q->nna=p[0x11]&3; q->dct=p[0x12]&3; q->dca=p[0x13]&3; q->fade=r2(p+0x14); q->pps=p[0x16]; q->ppc=p[0x17]; q->gv=p[0x18]; q->haspan=!(p[0x19]&128); q->pan=p[0x19]&127; q->ifc=p[0x3A]; q->ifr=p[0x3B]; for(int k=0;k<3;k++) itenv(&q->e[k],p+0x130+82*k); }
+        if(cmwt>=0x200){ q->nna=p[0x11]&3; q->dct=p[0x12]&3; q->dca=p[0x13]&3; q->fade=r2(p+0x14); q->pps=p[0x16]; q->ppc=p[0x17]; q->gv=p[0x18]; q->haspan=!(p[0x19]&128); q->pan=p[0x19]&127; q->rv=p[0x1A]>100?100:p[0x1A]; q->rp=p[0x1B]>64?64:p[0x1B]; q->ifc=p[0x3A]; q->ifr=p[0x3B]; for(int k=0;k<3;k++) itenv(&q->e[k],p+0x130+82*k); }
         else { Env*e=q->e; e->on=p[0x11]&1; e->loop=p[0x11]>>1&1; e->sus=p[0x11]>>2&1; e->lb=p[0x12]; e->le=p[0x13]; e->sb=p[0x14]; e->se=p[0x15]; q->fade=r2(p+0x18)*2; q->nna=p[0x1A]&3; q->dct=p[0x1B]&1; q->gv=128;
             for(int k=0;k<25&&p[0x1F8+2*k]!=255;k++){ e->t[k]=p[0x1F8+2*k]; e->v[k]=p[0x1F9+2*k]; e->n=k+1; } if(e->le>=e->n)e->loop=0; if(e->se>=e->n)e->sus=0; if(!e->n)e->on=0; }
         for(int k=0;k<120;k++){ q->nmap[k]=p[0x40+2*k]; q->smap[k]=p[0x41+2*k]; } }
@@ -277,9 +277,9 @@ static double pitch(M*m,double c5,int note){
     static const uint16_t S3[12]={1712,1616,1524,1440,1356,1280,1208,1140,1076,1016,960,907}; if(m->type==T_S3M&&note>0&&!m->exact) return floor(8363.*((S3[(note-1)%12]*32)>>(note-1)/12)/c5);
     if(m->type==T_MOD) return 4*floor(m->K/4/(c5*exp2((note-61)/12.))+.5+m->pd); return m->linear?(note-61)*64.:m->K/(c5*exp2((note-61)/12.)); }
 static double slide(M*m,double P,double up){ if(m->linear) return P+up; P-=up; return P<1?m->type!=T_S3M:P; }
-static void eput(EPos*e,Env*q){ e->t=0; e->stuck=0; e->on=q->on; e->val=q->n?q->v[0]*256:0; }
+static void eput(EPos*e,Env*q){ e->t=0; e->stuck=e->hold=e->run=0; e->on=q->on; e->val=q->n?q->v[0]*256:0; }
 static void estep(M*m,Voice*v,EPos*e,Env*q){
-    if(!e->on||!q->n) return;
+    if(!e->on||!q->n||e->hold) return; e->run=1;
     int t=(int)e->t,k=0,last=q->n-1;
     while(k<last&&q->t[k+1]<=t) k++;
     if(t>=q->t[last]) e->val=q->v[last]*256; else { int a=q->t[k],b=q->t[k+1]; e->val=b>a&&t>=a?(int)(q->v[k]*256+(q->v[k+1]-q->v[k])*256.*(t-a)/(b-a)):q->v[k]*256; }
@@ -312,22 +312,26 @@ static void nna(M*m,Chan*c,Ins*ni,Smp*ns,int note){
     }
     quiet(m,c);
 }
-static Smp* pick(M*m,Ins*q,int note){ int k=q->smap[note-1]; return k<1||k>(m->type==T_XM?m->nins*XS:m->nsmp)?0:m->smp+k; }
+static Smp* pick(M*m,Ins*q,int note){ int k=q->smap[note-1]; if(m->type==T_IT&&k>m->nsmp) return m->smp;      /* a sample that does not exist is an empty one */
+    return k<1||k>(m->type==T_XM?m->nins*XS:m->nsmp)?0:m->smp+k; }
+static float wave(M*m,int w,int p);
 static double tune(M*m,Smp*s,int f){ if(m->type==T_XM) return 8363*exp2((s->rel*128+f*16-128)/1536.); return 3546895./428*exp2((f>7?f-16:f)/96.); }
 static void vreset(Chan*c){ if(!(c->vibw&4)) c->vibp=0; if(!(c->trew&4)) c->trep=0; }
 /* restart envelopes, fade and auto vibrato of a playing voice */
 static void revive(M*m,Chan*c,Voice*v){
     if(m->type==T_XM){ vreset(c); c->retc=0; c->tremc=0; c->trems=0; }
-    if(!v||!v->i) return; v->off=v->fading=0; v->fade=1; v->avd=0; v->avp=0; for(int k=0;k<3;k++) eput(&v->e[k],&v->i->e[k]);
+    if(!v||!v->i) return; v->nocarry=1; v->off=v->fading=0; v->fade=1; v->avd=0; v->avp=0; for(int k=0;k<3;k++) eput(&v->e[k],&v->i->e[k]);
 }
 static Voice* trig(M*m,Chan*c,int note){
     Smp*s=c->s; Ins*q=c->i; int n2=note,xm=m->type==T_XM; if(m->type==T_IT) c->note=note; if(m->insmode&&!q){ if(xm) quiet(m,c); return 0; }
     if(m->insmode){ n2=q->nmap[note-1]+1; s=pick(m,q,note); if(!s){ if(xm) quiet(m,c); return 0; } c->s=s; if(xm&&note+s->rel>131) return 0; }
     if(!s||!s->d){ nna(m,c,q,s,note); quiet(m,c); c->note=note; return 0; }
-    Voice*pv=fg(m,c),o={0}; int had=0,pc=c->cut,pr=c->res; if(pv){ o=*pv; had=pv->i==q; }
+    Voice*pv=fg(m,c),o={0}; int had=0,pc=c->cut,pr=c->res; if(pv){ o=*pv; had=pv->i==q&&(xm||!pv->nocarry); }
     nna(m,c,q,s,note);
-    if(m->type==T_IT){ if((q&&q->haspan)||s->haspan){ if(!c->ov){ c->opan=c->pan; c->osur=c->surr; } c->pan=s->haspan?s->pan:q->pan; c->surr=0; c->ov=1; } else if(c->ov){ c->pan=c->opan; c->surr=c->osur; c->ov=0; } if(q&&q->pps) c->pan=clampf(c->pan+(note-1-q->ppc)*(int8_t)q->pps/8,0,64); }
-    int i=newvoice(m); Voice*v=m->v+i; memset(v,0,sizeof*v); c->v=i; v->on=1; v->ch=(int)(c-m->ch); v->s=s; v->i=m->insmode?q:0; v->note=note; v->c5=s->c5>0?s->c5:8363; if(c->ft>=0&&m->type!=T_IT&&m->type!=T_S3M) v->c5=tune(m,s,c->ft); v->P=pitch(m,v->c5,n2); v->dir=1; v->fade=1; v->fresh=1; v->vol=c->vol; v->cvol=c->cvol; v->pan=c->pan; v->surround=c->surr;
+    if(m->type==T_IT){ int dp=s->haspan?s->pan:q&&q->haspan?q->pan:-1,pp=q&&q->pps; if(c->ov){ c->pan=c->opan; c->surr=c->osur; c->ov=0; }
+        if(dp>=0||pp||(q&&q->rp)){ c->opan=c->pan; c->osur=c->surr; c->ov=1; if(dp>=0){ c->pan=dp; c->surr=0; } if(pp) c->pan+=(note-1-q->ppc)*(int8_t)q->pps/8; if(q&&q->rp) c->pan+=wave(m,3,0)*q->rp; c->pan=clampf(c->pan,0,64); }
+        c->swing=q&&q->rv?1+wave(m,3,0)*q->rv/100:1; }
+    int i=newvoice(m); Voice*v=m->v+i; memset(v,0,sizeof*v); c->v=i; v->on=1; v->ch=(int)(c-m->ch); v->s=s; v->i=m->insmode?q:0; v->note=note; v->c5=s->c5>0?s->c5:8363; if(c->ft>=0&&m->type!=T_IT&&m->type!=T_S3M) v->c5=tune(m,s,c->ft); v->P=pitch(m,v->c5,n2); v->dir=1; v->fade=1; v->fresh=1; v->vol=c->vol; v->cvol=c->cvol; v->pan=c->pan; v->surround=c->surr; v->swing=m->type==T_IT?c->swing:1;
     v->cut=pc;v->res=pr;
     if(v->i){ for(int k=0;k<3;k++){ eput(&v->e[k],&v->i->e[k]); if(had&&(xm||v->i->e[k].carry)) v->e[k]=o.e[k]; }
         if(xm&&pv){ v->off=o.off; v->fading=o.fading; v->fade=o.fade; v->avd=o.avd; v->avp=o.avp; }
@@ -399,11 +403,11 @@ static void note_it(M*m,Chan*c,Cell*x){
         if(c->s) c->vol=c->s->vol;
         if(v&&v->i&&c->i&&(tone?m->compatG:m->oldfx)&&(tone||!note||note>120)){ revive(m,c,v); re=1; }
     }
-    if(note==N_CUT){ quiet(m,c); c->nat=2; return; } if(note==N_OFF){ if(v&&!re) keyoff(m,v); return; } if(note==N_FADE){ if(v&&!re) v->fading=1; return; }
+    if(note==N_CUT){ quiet(m,c); c->nat=2; return; } if(note==N_OFF){ if(v&&re) v->rel=1; else if(v) keyoff(m,v); return; } if(note==N_FADE){ if(v&&!re) v->fading=1; return; }
     if(!note){ if(ins&&c->s&&c->s->d&&(v?!tone&&c->s!=v->s:!c->nat||(c->nat==1&&c->s!=os))) trig(m,c,c->note); return; }
     if(m->insmode&&!c->i){ c->note=note; return; }
     if(tone&&v&&c->s){
-        int n2=note; if(m->insmode){ n2=c->i->nmap[note-1]+1; Smp*s=pick(m,c->i,note); if(!s) return; if(ins){ c->s=s; v->i=c->i; } } if(!c->s->d){ quiet(m,c); return; }
+        int n2=note; if(m->insmode){ n2=c->i->nmap[note-1]+1; Smp*s=pick(m,c->i,note); if(!s) return; if(ins){ if(s!=v->s&&!m->compatG) v->rel=0; c->s=s; v->i=c->i; } } if(!c->s->d){ quiet(m,c); return; }
         if(ins&&c->s!=v->s&&!m->compatG){ v->s=c->s; v->pos=0; v->dir=1; v->looped=0; double r=v->c5; v->c5=c->s->c5>0?c->s->c5:8363; if(m->linear) v->P+=768*log2(r/v->c5); c->vol=c->s->vol; }
         aim(m,c,v,pitch(m,v->c5,n2)); c->note=note; return; }
     trig(m,c,note);
@@ -426,7 +430,7 @@ static void sfx(M*m,Chan*c,int p,int t,int rep){
     int h=p>>4,l=p&15; Voice*v=fg(m,c); int id=(int)(c-m->ch),pt=m->type==T_MOD||m->type==T_XM;
     if(t==0&&!rep) switch(h){
         case 1:c->gliss=l;break; case 3:if(l<8)c->vibw=l;break; case 4:if(l<8)c->trew=l;break; case 5:if(l<8)c->pbw=l;break; case 6:m->extratick+=l;break;
-        case 7: if(l<3){ for(int i=0;i<MAXV;i++) if(m->v[i].on&&m->v[i].bg&&m->v[i].ch==id&&!m->v[i].stopping){ if(l==0) m->v[i].stopping=1; else if(l==1)keyoff(m,m->v+i); else m->v[i].fading=1; } } else if(l<7) c->act=l-3; else if(v){ if(l<9)v->e[0].on=l-7; else if(l<11)v->e[1].on=l-9; else if(l<13)v->e[2].on=l-11; } break;
+        case 7: if(l<3){ for(int i=0;i<MAXV;i++) if(m->v[i].on&&m->v[i].bg&&m->v[i].ch==id&&!m->v[i].stopping){ if(l==0) m->v[i].stopping=1; else if(l==1)keyoff(m,m->v+i); else m->v[i].fading=1; } } else if(l<7) c->act=l-3; else if(v){ EPos*e=v->e+(l-7)/2; if(l<13&&v->i&&v->i->e[(l-7)/2].n){ e->hold=l&1; if(!e->hold) e->on=1; } } break;
         case 8:c->pan=l*64/15.f;c->surr=c->ov=0;break; case 9: if(l<2){c->surr=l;c->ov=0;} break; case 0xA:c->hoff=l;break;
         case 0xB: { Chan*k=m->type==T_S3M?m->ch:c; if(!l) k->looprow=m->r; else { if(!k->loopn) k->loopn=l; else if(!--k->loopn){ if(!pt) k->looprow=m->r+1; break; } if(pt){ m->brkf=1; m->brow=k->looprow; } else m->loopr=k->looprow; } } break;
         case 0xE: if(m->type==T_XM) m->pdelay=l?l+1:0; else if(m->type==T_MOD){ if(l) m->pdelay=l+1; } else if(!m->pdelay&&(l||m->type==T_IT)) m->pdelay=l+1; break; case 0xF:c->macro=l;break; }
@@ -444,7 +448,7 @@ static void fx_tick(M*m,Chan*c,Cell*x,int t,int rep){
     int a=x->va,ov=c->vol;
     switch(x->vc){
         case V_VOL: if(t0){ c->vol=a; c->tremoff=0; } break; case V_PAN: if(t0){c->pan=a;c->surr=c->ov=0;} break;
-        case V_FUP: if(t0) c->vol+=it?mem(&c->mvc,a):a; break; case V_FDN: if(t0) c->vol-=it?mem(&c->mvc,a):a; break;
+        case V_FUP: if(t0&&!rep) c->vol+=it?mem(&c->mvc,a):a; break; case V_FDN: if(t0&&!rep) c->vol-=it?mem(&c->mvc,a):a; break;
         case V_UP: if(t0&&it) mem(&c->mvc,a); if(!t0) c->vol+=it?c->mvc:a; break; case V_DN: if(t0&&it) mem(&c->mvc,a); if(!t0) c->vol-=it?c->mvc:a; break;
         case V_PUP: if(t0) mem(&c->mporta,a*4); if(!t0&&v) v->P=slide(m,v->P,4*c->mporta); break; case V_PDN: if(t0) mem(&c->mporta,a*4); if(!t0&&v) v->P=slide(m,v->P,-4*c->mporta); break;
         case V_TONE: { static const uint8_t T[10]={0,1,4,8,16,32,64,96,128,255}; uint8_t*g=it&&m->compatG?&c->gspd:it?&c->mporta:&c->gspd; if(t0) mem(g,it?T[a>9?9:a]:a*16); else toneto(m,c,v,4**g); break; }
@@ -454,7 +458,7 @@ static void fx_tick(M*m,Chan*c,Cell*x,int t,int rep){
     switch(x->fx){
         case 'A': case '~': if(t0&&p){ if(m->st2&&x->fx=='A'){ m->spd=p>>4?p>>4:1; m->tmp=st2tempo(p); } else{ m->spd=p; m->swing=0; if(m->mtm&&!x->va) m->tmp=125; } } break;
         case 'j': if(t0) m->swing=p; break;          /* two alternating speeds */
-        case 'B': if(t0&&!rep) { m->jmp=p; if(!it&&!s3) m->brow=0; m->posj=1; } break; case 'C': if(t0&&!rep){ if(s3&&p>63) break; m->brow=p>63&&!it?0:p; m->posj=1; } break;
+        case 'B': if(t0&&!rep) { m->jmp=p; if(!it&&!s3) m->brow=0; if(it) m->loopr=-1; m->posj=1; } break; case 'C': if(t0&&!rep){ if(s3&&p>63) break; m->brow=p>63&&!it?0:p; m->posj=1; } break;
         case 'D': if(it) p=mem(&c->mvol,p); vslide(m,c,p,t0); break;
         case 'E': if(it) p=mem(&c->mporta,p); porta(m,v,p,t0,0); break; case 'F': if(it) p=mem(&c->mporta,p); porta(m,v,p,t0,1); break;
         case 'G': { uint8_t*g=it&&!m->compatG?&c->mporta:&c->gspd; if(t0){ if(!xm||x->vc!=V_TONE||!x->va) mem(g,p); } else toneto(m,c,v,4**g); break; }
@@ -602,7 +606,7 @@ static void filter(Voice*v,float*a,int n,int l){ float x1=v->y[l][0],x2=v->y[l][
 static void voices(M*m,int n){                                      /* one tick of n frames into m->mix */
      static _Thread_local float A[2*RATE/8],B[2*RATE/8];
     for(int i=0;i<MAXV;i++){ Voice*v=m->v+i; if(!v->on) continue; Chan*c=m->ch+v->ch; Smp*s=v->s; int front=!v->bg; Ins*q=v->i;
-        if(q){ for(int k=0;k<3;k++) estep(m,v,&v->e[k],&q->e[k]); if(v->fading){ v->fade-=q->fade*(m->type==T_XM?1/32768.:1/1024.); if(v->fade<=0){ v->fade=0; if(m->type!=T_XM||v->bg) v->stopping=1; } } }
+        if(q){ for(int k=0;k<3;k++) estep(m,v,&v->e[k],&q->e[k]); if(v->fading){ v->fade-=q->fade*(m->type==T_XM?1/32768.:1/1024.); if(v->fade<=0){ v->fade=0; if(front) c->nat=2; if(m->type!=T_XM||v->bg) v->stopping=1; } } }
         double P=v->P; float vol=(float)clampi(v->vol+(front?c->dtre:0),0,64)/64; if(front&&c->tremoff) vol=0; if(m->cmute[v->ch]) vol=0;
         if(front) P=slide(m,P,c->dvib/16.);
         double f=hz(m,v,P); if(front&&c->darp){ if(m->type==T_MOD) f=hz(m,v,4*floor(P/4/exp2(c->darp/12.)+.5));
@@ -610,12 +614,12 @@ static void voices(M*m,int n){                                      /* one tick 
         /* auto vibrato */
         if(s->vd&&(s->vs||m->type==T_XM)){ if(m->type==T_XM){ float d=s->vr?v->avd:s->vd; if(s->vr&&!v->off){ v->avd+=(float)s->vd/s->vr; if(v->avd>s->vd)v->avd=s->vd; } float w=s->vw==0?sine[v->avp]:s->vw==1?(v->avp<128?1:-1):s->vw==2?(v->avp-128)/128.f:(128-v->avp)/128.f; f*=exp2(-w*d*16/16/768.*1.0); v->avp+=s->vs; }
             else { v->avd+=s->vr/256.f; if(v->avd>s->vd) v->avd=s->vd; float w=s->vw==0?sine[v->avp]:s->vw==1?(128-v->avp)/128.f:s->vw==2?(v->avp<128?1:0):wave(m,3,0); f*=exp2(w*v->avd/768.); v->avp+=s->vs; } }
-        float cv=vol*v->cvol*m->gv+(float)c->pan*1e-3f; float g=vol*s->gv/64.f*v->cvol/64.f*m->gv/128.f*m->mv/128.f*(float)v->fade; float pan=v->pan;
+        vol*=v->swing; float cv=vol*v->cvol*m->gv+(float)c->pan*1e-3f; float g=vol*s->gv/64.f*v->cvol/64.f*m->gv/128.f*m->mv/128.f*(float)v->fade; float pan=v->pan;
         if(front&&!v->surround) pan=clampf(pan+c->dpan,0,64);
         int mod=256; float g0=m->gv*m->mv/16384.f;
-        if(q){ g*=q->gv/128.f; if(v->e[0].on) g*=v->e[0].val/(64*256.f); if(v->e[1].on&&!v->surround){ int e=v->e[1].val/256; pan+=e*(32-fabsf(pan-32))/32; }
+        if(q){ g*=q->gv/128.f; if(v->e[0].on&&v->e[0].run) g*=v->e[0].val/(64*256.f); if(v->e[1].on&&v->e[1].run&&!v->surround){ int e=v->e[1].val/256; pan+=e*(32-fabsf(pan-32))/32; }
             pan=clampf(pan,0,64);
-            if(v->e[2].on){ if(q->e[2].filt) mod=v->e[2].val/32; else f*=exp2(v->e[2].val/256./24.); } }
+            if(v->e[2].on&&v->e[2].run){ if(q->e[2].filt) mod=v->e[2].val/32; else f*=exp2(v->e[2].val/256./24.); } }
         if(m->type==T_IT){ if(v->cut<127||v->res>0||(q&&q->e[2].filt&&v->e[2].on)||v->fltOn){ int cf=v->cut; float eff=cf*(mod+256)/512.f; if(eff>=126.9f&&v->res==0&&!v->fltOn) v->fltOn=0; else {
                 v->fltOn=1; double fc=110*exp2(.25+cf*(mod+256)/(24*512.)); if(fc>RATE/2.)fc=RATE/2.; double r=RATE/(6.28318530718*fc),df=pow(10,-v->res*(24./128)/20),dd=df*r+df-1,e=r*r,z=1/(1+dd+e); v->fa=(float)z; v->fb=(float)((dd+e+e)*z); v->fc=(float)(-e*z); } } }
         v->lev=g0>0?g/g0:0; v->fr=f/v->c5; if(pan==100||c->mute) pan=32;
