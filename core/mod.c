@@ -38,7 +38,7 @@ typedef struct {
     Chan ch[MAXCH]; Voice v[MAXV];
     int o, r, tick, spd, tmp, gv, jmp, loopr, pdelay, prow, ended, extratick, loops; uint32_t rng; double rem;
     int left; int64_t at, lim; uint8_t seen[256][32]; int dry; float *mix; int64_t *ordt;
-    uint8_t *mac; int brkf, brow, posj, fastv, lj, latch, loopwin, tmpa; double pmin, pmax; uint64_t *hset; int nh; int64_t tplain;
+    uint8_t *mac; int brkf, brow, posj, fastv, lj, st2, latch, loopwin, tmpa; double pmin, pmax; uint64_t *hset; int nh; int64_t tplain;
 } M;
 
 static uint16_t r2(const uint8_t*p){return p[0]|p[1]<<8;} static uint32_t r4(const uint8_t*p){return r2(p)|(uint32_t)r2(p+2)<<16;}
@@ -173,6 +173,79 @@ static int load_xm(M*m,const uint8_t*d,size_t n,Dec*D){
         for(int j=0;j<k;j++,h+=sh){ int len=r4(h),f=h[14]; int ad=h[17]==0xAD&&!(f&16); size_t bl=ad?16+((uint32_t)len+1)/2:(uint32_t)len; if(bl>(size_t)(E-p)) bl=E-p; if(j<16){ Smp*s=m->smp+(i-1)*16+j+1; int b16=f>>4&1; s->len=ad?(len<0||(size_t)len>2*n?0:len):(int)bl>>b16; s->ls=r4(h+4)>>b16; uint32_t ll=r4(h+8)>>b16; s->le=(int)(s->ls+ll); s->vol=h[12]>64?64:h[12]; s->st=f>>5&1&&!ad; if(s->st){ s->len/=2; s->ls/=2; s->le/=2; } s->loop=(f&3)!=0&&ll; s->bidi=(f&3)>=2; s->pan=(h[15]+2)/4; s->haspan=1; s->gv=64; s->c5=8363*pow(2,((int8_t)h[16]*128+(int8_t)h[13])/1536.); s->rel=(int8_t)h[16];
                 if(vb+239<=E){ s->vw=vb[235]; s->vr=vb[236]; s->vd=vb[237]; s->vs=vb[238]; } if(smp_alloc(s)){ if(ad) adpcm(s,p,E); else for(int q=0;q<=s->st;q++) raw(s,q,p+(q?bl/2:0),E,b16,0,1,0); smp_fix(s); } } p+=bl; } }
     for(int i=0;i<m->nch;i++){ m->cpan[i]=32; m->cvol[i]=64; }
+    return 1;
+}
+
+/* 15 sample Soundtracker files carry no signature at all, so every field has to look right */
+static int is_m15(const uint8_t*d,size_t n){
+    if(n<600+1024) return 0; size_t sum=0; int o=d[470],mp=0,used=0,note=0; if(o<1||o>128) return 0;
+    for(int i=0;i<20;i++) if(d[i]&&(d[i]<32||d[i]>126)) return 0;
+    for(int i=0;i<15;i++){ const uint8_t*h=d+20+30*i; int len=b2(h+22),end=0; for(int k=0;k<22;k++){ if(!h[k]) end=1; if(h[k]&&(h[k]<14||h[k]>=127)&&!end) return 0; } if(len>0x8000||h[24]>15||h[25]>64||b2(h+28)>0x8000||(len&&b2(h+26)>len*2)) return 0; sum+=len*2; if(len) used++; }
+    for(int i=0;i<128;i++){ if(d[472+i]>63) return 0; if(d[472+i]>mp) mp=d[472+i]; } size_t po=600+(size_t)(mp+1)*1024; if(!used||sum<64||n<po+16||n>po+sum+(sum>>1)+4096||n+n/3<po+sum) return 0;
+    int bad=0; for(size_t i=600;i<po;i+=4){ int per=(d[i]&15)<<8|d[i+1]; if(d[i]>31) return 0; if(per){ note++; if(per<100||per>1100) bad++; } } return note>7&&bad*50<=note;
+}
+static Smp* smp_new(M*m,int i,int len,int ls,int le,int vol,double c5){ Smp*s=m->smp+i; s->len=len; s->ls=ls; s->le=le; s->loop=le>ls+2; s->vol=vol>64?64:vol; s->gv=64; s->c5=c5; return s; }
+static void model(M*m,int type,int nch,int nord,int npat,int nsmp){
+    m->type=type; m->nch=nch; m->nord=nord>256?256:nord; m->npat=npat; m->nsmp=nsmp; m->K=type==T_MOD?14187580:14317056; m->gv0=128; m->mv=48; m->spd0=6; m->tmp0=125; m->sep=128; m->compatG=m->oldfx=1; if(type==T_S3M){ m->pmin=64; m->pmax=32767; }
+    for(int i=0;i<nch;i++){ m->cvol[i]=64; m->cpan[i]=32; } m->pat=calloc(npat+1,sizeof(Pat)); m->smp=calloc(nsmp+1,sizeof(Smp)); m->ins=calloc(1,sizeof(Ins));
+}
+static int load_m15(M*m,const uint8_t*d,size_t n,Dec*D){
+    int mp=0,ust=1; const uint8_t*E=d+n; for(int i=0;i<128;i++) if(d[472+i]>mp) mp=d[472+i]; model(m,T_MOD,4,d[470],mp+1,15); if(!m->smp||!m->pat||!m->ins) return 0; m->amiga=1; memcpy(m->ord,d+472,128); text_clean(D->title,sizeof D->title,d,20); strcpy(D->fmt,"MOD (15 samples)"); D->channels=4;
+    size_t po=600+(size_t)(mp+1)*1024; int many=0,fl=0; for(size_t i=600;i+3<po;i+=4){ int f=d[i+2]&15,p=d[i+3]; if(f>2) ust=0; if(!f&&p) many++; if(f==1||f==2) fl++; } if(many||!fl) ust=0;
+    if(d[471]!=120&&d[471]&&d[471]<220&&ust){ m->tmp0=(int)(709379./((240-d[471])*122.)*2.5+.5); if(m->tmp0<32) m->tmp0=125; }
+    for(int i=0;i<=mp;i++){ Cell*c=pat_new(m,i,64); if(!c) return 0; const uint8_t*p=d+600+i*1024; for(int k=0;k<256;k++,p+=4,c++){ int per=(p[0]&15)<<8|p[1],f=p[2]&15,a=p[3]; if(per){ int q=(int)floor(12*log2(428./per)+.5)+61; c->note=q<1||q>119?0:(uint8_t)q; } c->ins=p[2]>>4;
+        if(ust){ if(f==1&&a){ c->fx='J'; c->pr=a; } else if(f==2){ c->fx=a>>4?'d':'u'; c->pr=a>>4?a>>4:a&15; if(!a)c->fx=0; } } else { if(f==0xD&&a) c->fx='v',c->pr=a; else if(f==0xE&&a) c->fx='v',c->pr=a; else if(f==0xF) { if(a){ c->fx='~'; c->pr=a&31; } } else ptfx(c,f,a,0); } } }
+    const uint8_t*p=d+po; for(int i=1;i<=15;i++){ const uint8_t*h=d+20+30*(i-1); int len=b2(h+22)*2,ls=b2(h+26),rl=b2(h+28)*2; if(ls+rl>len+2&&ls*2+rl<=len+2) ls*=2; const uint8_t*q=p; p+=len<E-p?len:E-p; if(rl>2&&ls<len){ if(ls+rl>len) rl=len-ls; q+=ls; len=rl; ls=0; } else rl=0; int ft=h[24]&15;
+        Smp*s=smp_new(m,i,q<E?(len<E-q?len:(int)(E-q)):0,0,rl,h[25],3546895./428*exp2((ft>7?ft-16:ft)/96.)); if(smp_alloc(s)){ raw(s,0,q,E,0,0,0,0); smp_fix(s); } }
+    for(int i=0;i<4;i++) m->cpan[i]=i==0||i==3?0:64;
+    return 1;
+}
+/* SoundTracker 2.6 and Ice Tracker: 31 samples, patterns made of shared tracks */
+static int load_st26(M*m,const uint8_t*d,size_t n,Dec*D){
+    const uint8_t*E=d+n; int no=d[950],nt=d[951]; if(no<1||no>128||!nt||1468+(size_t)nt*256>n) return 0; model(m,T_MOD,4,no,no,31); if(!m->smp||!m->pat||!m->ins) return 0; m->amiga=1; text_clean(D->title,sizeof D->title,d,20); strcpy(D->fmt,"MOD (Ice Tracker)"); D->channels=4;
+    for(int i=0;i<no;i++){ m->ord[i]=(uint8_t)i; Cell*C=pat_new(m,i,64); if(!C) return 0; for(int c=0;c<4;c++){ int t=d[952+4*i+c]; if(t>=nt) continue; const uint8_t*p=d+1468+t*256; for(int r=0;r<64;r++,p+=4){ Cell*x=C+r*4+c; int per=(p[0]&15)<<8|p[1]; if(per){ int q=(int)floor(12*log2(428./per)+.5)+61; x->note=q<1||q>119?0:(uint8_t)q; } x->ins=(p[0]&0x10)|p[2]>>4; if((p[2]&15)==0xE&&d[1467]==0) { x->pr=0; } else ptfx(x,p[2]&15,p[3],0); } } }
+    const uint8_t*p=d+1468+nt*256; for(int i=1;i<=31;i++){ const uint8_t*h=d+20+30*(i-1); int len=b2(h+22)*2,ls=b2(h+26)*2,rl=b2(h+28)*2,ft=h[24]&15; Smp*s=smp_new(m,i,p<E?(len<E-p?len:(int)(E-p)):0,ls,rl>2?ls+rl:0,h[25],3546895./428*exp2((ft>7?ft-16:ft)/96.)); if(smp_alloc(s)){ raw(s,0,p,E,0,0,0,0); smp_fix(s); } p+=len<E-p?len:E-p; }
+    for(int i=0;i<4;i++) m->cpan[i]=i==0||i==3?0:64;
+    return 1;
+}
+/* Scream Tracker 2 */
+static int st2tempo(int t){ static const uint8_t F[16]={140,50,25,15,10,7,6,4,3,3,2,2,2,2,1,1}; int h=49-((F[t>>4]*(t&15))>>4); h=h*5/2; return h<32?32:h; }
+static void st2fx(Cell*c,int f,int p){ if(!f||f>10) return; c->fx='A'+f-1; c->pr=p; switch(f){ case 1: if(p<16) c->fx=0; break; case 3: c->pr=(p>>4)*10+(p&15); break; case 4: if((p&15)&&p>>4) c->pr=p&15; break; } if(!p&&f!=2&&f!=3) c->fx=0; }
+static int load_stm(M*m,const uint8_t*d,size_t n,Dec*D){
+    const uint8_t*E=d+n; if(n<1168) return 0; int np=d[33],no=0,ol=d[31]?128:64; if(np>64) return 0; for(;no<ol&&d[1040+no]<99;no++); model(m,T_S3M,4,no,np,31); if(!m->smp||!m->pat||!m->ins||!no) return 0; memcpy(m->ord,d+1040,no); text_clean(D->title,sizeof D->title,d,20); strcpy(D->fmt,"STM"); D->channels=4;
+    int t=d[31]<21?((d[32]/10)<<4)+d[32]%10:d[32]; m->spd0=t>>4?t>>4:1; m->tmp0=st2tempo(t); m->st2=1; m->gv0=d[34]>64||!d[31]?128:d[34]*2;
+    const uint8_t*p=d+1040+ol; for(int i=0;i<np;i++){ Cell*c=pat_new(m,i,64); if(!c) return 0;
+        for(int k=0;k<256&&p<E;k++,c++){ int b=p[0]; if(b==0xFB||b==0xFD||b==0xFC){ if(b==0xFD) c->note=N_CUT; p++; continue; } if(p+4>E) break; if(b<96) c->note=(b>>4)*12+(b&15)+37; else if(b==0xFE) c->note=N_CUT; c->ins=p[1]>>3; int v=(p[1]&7)|(p[2]&0xF0)>>1; if(v<=64){ c->vc=V_VOL; c->va=v; } st2fx(c,p[2]&15,p[3]); p+=4; } }
+    for(int i=1;i<=31;i++){ const uint8_t*h=d+48+32*(i-1); size_t o=(size_t)r2(h+14)*16; int len=r2(h+16),ls=r2(h+18),le=r2(h+20); if(!o||o>=n) len=0; else if((size_t)len>n-o) len=(int)(n-o); if(le==0xFFFF||le>len) le=le==0xFFFF?0:len; Smp*s=smp_new(m,i,len,ls,le,h[22],r2(h+24)); if(len<3) s->len=0; if(smp_alloc(s)){ raw(s,0,d+o,E,0,0,0,0); smp_fix(s); } }
+    for(int i=0;i<4;i++) m->cpan[i]=(i&1)?52:12;
+    return 1;
+}
+static int load_stx(M*m,const uint8_t*d,size_t n,Dec*D){
+    const uint8_t*E=d+n; int np=r2(d+0x30),ni=r2(d+0x32),no=r2(d+0x34); size_t pp=(size_t)r2(d+0x20)*16,ip=(size_t)r2(d+0x22)*16,op=(size_t)r2(d+0x24)*16+32; if(np>254||ni>255||!no||no>256||pp+2*np>n||ip+2*ni>n||op+5*no>n) return 0;
+    model(m,T_S3M,4,no,np,ni); if(!m->smp||!m->pat||!m->ins) return 0; text_clean(D->title,sizeof D->title,d,20); strcpy(D->fmt,"STX"); D->channels=4; for(int i=0;i<no;i++) m->ord[i]=d[op+5*i]; int t=d[0x2B]; m->spd0=t>>4?t>>4:1; m->tmp0=st2tempo(t); m->st2=1; m->gv0=d[0x2A]&&d[0x2A]<65?d[0x2A]*2:128;
+    for(int i=0;i<np;i++){ Cell*C=pat_new(m,i,64); if(!C) return 0; const uint8_t*p=d+(size_t)r2(d+pp+2*i)*16; if(p==d) continue; for(int r=0;r<64&&p<E;){ int w=*p++; if(!w){ r++; continue; } Cell y={0},*c=(w&31)<4?C+r*4+(w&31):&y; if(p+2*!!(w&32)+!!(w&64)+2*!!(w&128)>E) break;
+        if(w&32){ int v=*p++; c->note=v==254?N_CUT:v>=96?0:(uint8_t)((v>>4)*12+(v&15)+37); c->ins=*p++; } if(w&64){ int v=*p++; if(v<=64){ c->vc=V_VOL; c->va=(uint8_t)v; } } if(w&128){ st2fx(c,p[0],p[1]); p+=2; } } }
+    for(int i=1;i<=ni;i++){ size_t o=(size_t)r2(d+ip+2*(i-1))*16; if(!o||o+80>n||d[o]!=1) continue; const uint8_t*h=d+o; size_t so=((size_t)h[0x0D]<<16|r2(h+0x0E))*16; uint32_t len=r4(h+0x10); if(so>=n) len=0; else if(len>n-so) len=(uint32_t)(n-so); uint32_t ls=r4(h+0x14),le=r4(h+0x18); if(ls>len) ls=0; if(le>len) le=len; Smp*s=smp_new(m,i,(int)len,(int)ls,(h[0x1F]&1)?(int)le:0,h[0x1C],r4(h+0x20)); if(smp_alloc(s)){ raw(s,0,d+so,E,0,0,0,0); smp_fix(s); } }
+    for(int i=0;i<4;i++) m->cpan[i]=(i&1)?52:12;
+    return 1;
+}
+static int load_mtm(M*m,const uint8_t*d,size_t n,Dec*D){
+    const uint8_t*E=d+n; if(n<256) return 0; int nt=r2(d+24),np=d[26]+1,no=d[27]+1,cl=r2(d+28),ns=d[30],nch=d[33],rows=d[32]&&d[32]<=64?d[32]:64; if(!nch||nch>32||no>128) return 0; size_t o=66+37*(size_t)ns,to=o+128,pp=to+(size_t)nt*192,so=pp+(size_t)np*64+cl; if(so>n) return 0;
+    model(m,T_MOD,nch,no,np,ns); if(!m->smp||!m->pat||!m->ins) return 0; memcpy(m->ord,d+o,128); text_clean(D->title,sizeof D->title,d+4,20); strcpy(D->fmt,"MTM"); D->channels=nch;
+    for(int i=0;i<np;i++){ Cell*C=pat_new(m,i,rows); if(!C) return 0; for(int c=0;c<nch;c++){ int t=r2(d+pp+i*64+c*2); if(!t||t>nt) continue; const uint8_t*p=d+to+(t-1)*192; for(int r=0;r<rows;r++,p+=3){ Cell*x=C+r*nch+c; int k=p[0]>>2; if(k) x->note=(uint8_t)(k+37); x->ins=(p[0]&3)<<4|p[1]>>4; ptfx(x,p[1]&15,p[2],0); if((p[1]&15)==0xA&&p[2]>>4&&p[2]&15) x->pr=p[2]&0xF0; } } }
+    const uint8_t*p=d+so; for(int i=1;i<=ns;i++){ const uint8_t*h=d+66+37*(i-1); uint32_t len=r4(h+22); int b16=h[36]&1; if(len>(size_t)(E-p)) len=(uint32_t)(E-p); int ft=h[34]&15; uint32_t ls=r4(h+26),le=r4(h+30); if(ls>len)ls=len; if(le>len)le=len; Smp*s=smp_new(m,i,(int)len>>b16,(int)ls>>b16,le>ls+4?(int)le>>b16:0,h[35],8363*exp2((ft>7?ft-16:ft)/96.)); if(smp_alloc(s)){ raw(s,0,p,E,b16,1,0,0); smp_fix(s); } p+=len; }
+    for(int i=0;i<nch;i++) m->cpan[i]=(uint8_t)((d[34+i]&15)*64/15);
+    m->K=14317056; return 1;
+}
+static int is_669(const uint8_t*d,size_t n){ if(n<497||(memcmp(d,"if",2)&&memcmp(d,"JN",2))||d[110]>64||!d[111]||d[111]>128||d[112]>127) return 0; for(int i=0;i<128;i++) if((d[113+i]>=128&&d[113+i]<254)||(d[113+i]<128&&d[241+i]>32)||d[369+i]>63) return 0; return 497+25*(size_t)d[110]+1536*(size_t)d[111]<=n; }
+static int load_669(M*m,const uint8_t*d,size_t n,Dec*D){
+    const uint8_t*E=d+n; int ns=d[110],np=d[111],no=0; for(;no<128&&d[113+no]<np;no++); model(m,T_S3M,8,no,np,ns); if(!m->smp||!m->pat||!m->ins||!no) return 0; memcpy(m->ord,d+113,no); m->restart=d[112]; text_clean(D->title,sizeof D->title,d+2,36); strcpy(D->fmt,"669"); D->channels=8; m->spd0=d[241]?d[241]:4; m->tmp0=78;
+    const uint8_t*p=d+497+25*ns; for(int i=0;i<np;i++){ Cell*C=pat_new(m,i,64); if(!C) return 0; uint8_t ef[8]; memset(ef,0xFF,8); int br=d[369+i]; for(int k=0;k<512;k++,p+=3){ Cell*x=C+k; int c=k&7; if(p[0]<0xFE){ x->note=(uint8_t)((p[0]>>2)+37); x->ins=(uint8_t)(((p[0]&3)<<4|p[1]>>4)+1); } if(p[0]!=0xFF){ x->vc=V_VOL; x->va=(uint8_t)(((p[1]&15)*64+8)/15); ef[c]=0xFF; } if(p[2]!=0xFF) ef[c]=p[2]; int f=ef[c]>>4,q=ef[c]&15; if(ef[c]==0xFF) continue;
+            switch(f){ case 0: x->fx='F'; x->pr=(uint8_t)(q*2); break; case 1: x->fx='E'; x->pr=(uint8_t)(q*2); break; case 2: x->fx='G'; x->pr=(uint8_t)(q*2); break; case 4: x->fx='H'; x->pr=(uint8_t)(0x80|q); break; case 5: if(p[2]!=0xFF&&q){ x->fx='A'; x->pr=(uint8_t)q; } ef[c]=0xFF; break; } if(!q) x->fx=0; }
+        if(br<63){ m->pat[i].rows=br+1; } }
+    for(int o=0;o<no;o++){ Pat*q=m->pat+m->ord[o]; for(int c=0;c<8;c++) if(!q->c[c].fx||q->c[c].fx=='A'){ if(q->c[c].fx!='A'&&d[241+o]){ q->c[c].fx='A'; q->c[c].pr=d[241+o]; } break; } }
+    for(int i=1;i<=ns;i++){ const uint8_t*h=d+497+25*(i-1); uint32_t len=r4(h+13),ls=r4(h+17),le=r4(h+21); if(len>(size_t)(E-p)) len=(uint32_t)(E-p); if(le>len) le=0; if(ls>len) ls=0; Smp*s=smp_new(m,i,(int)len,(int)ls,(int)le,64,8363); if(smp_alloc(s)){ raw(s,0,p,E,0,1,0,0); smp_fix(s); } p+=len; }
+    for(int i=0;i<8;i++) m->cpan[i]=(i&1)?52:12;
     return 1;
 }
 
@@ -354,7 +427,7 @@ static void fx_tick(M*m,Chan*c,Cell*x,int t,int rep){
         case V_PANL: if(!t0) { c->pan-=a/4.f; if(!a||c->pan<0) c->pan=0; } break; case V_PANR: if(!t0) { c->pan+=a/4.f; if(c->pan>64) c->pan=64; } break; }
     c->vol=clampi(c->vol,0,64); if(c->vol!=ov) c->tremoff=0;
     switch(x->fx){
-        case 'A': case '~': if(t0&&p) m->spd=p; break;
+        case 'A': case '~': if(t0&&p){ if(m->st2&&x->fx=='A'){ m->spd=p>>4; m->tmp=st2tempo(p); } else m->spd=p; } break;
         case 'B': if(t0&&!rep) { m->jmp=p; if(!it&&!s3) m->brow=0; m->posj=1; } break; case 'C': if(t0&&!rep){ if(s3&&p>63) break; m->brow=p>63&&!it?0:p; m->posj=1; } break;
         case 'D': if(it) p=mem(&c->mvol,p); vslide(m,c,p,t0); break;
         case 'E': if(it) p=mem(&c->mporta,p); porta(m,v,p,t0,0); break; case 'F': if(it) p=mem(&c->mporta,p); porta(m,v,p,t0,1); break;
@@ -559,9 +632,11 @@ static int64_t measure(M*m){
 }
 static void swapfx(M*m,int a,int b){ for(int i=0;i<m->npat;i++) for(int j=0;m->pat[i].c&&j<m->pat[i].rows*m->nch;j++) if(m->pat[i].c[j].fx==a) m->pat[i].c[j].fx=(uint8_t)b; }
 Dec*mod_open(const uint8_t*d,size_t n){
-    if(n<96) return 0; int k=!memcmp(d,"IMPM",4)?1:!memcmp(d+44,"SCRM",4)?2:n>60&&!memcmp(d,"Extended Module: ",17)?3:4; if(k==4&&(n<1084||d[1080]<'0'||d[1083]<'!')) return 0;
+    if(n<96) return 0; int k=!memcmp(d,"IMPM",4)?1:!memcmp(d+44,"SCRM",4)?2:!memcmp(d,"Extended Module: ",17)?3:!memcmp(d+60,"SCRM",4)&&(!memcmp(d+20,"!Scream!",8)||!memcmp(d+20,"BMOD2STM",8))?5:d[28]==0x1A&&d[29]==2&&d[30]==2&&n>1168&&d[20]>=32&&d[20]<127?6:!memcmp(d,"MTM",3)&&d[3]<0x20?7:is_669(d,n)?8:n>=1500&&(!memcmp(d+1464,"MTN",4)||!memcmp(d+1464,"IT10",4))?9:4;
+    if(k==4&&(n<1084||d[1080]<'0'||d[1083]<'!')) k=0; if(k==4&&d[1080]>'9'&&!strchr("MF4COEN",d[1080])) k=0;
+    if(!k&&is_m15(d,n)) k=10; if(!k) return 0;
     Dec*D=calloc(1,sizeof*D); M*m=calloc(1,sizeof*m); if(!D||!m){free(D);free(m);return 0;} D->p=m; for(int i=0;i<256;i++) sine[i]=(float)sin(i*6.283185307/256);
-    int ok=k==1?load_it(m,d,n,D):k==2?load_s3m(m,d,n,D):k==3?load_xm(m,d,n,D):load_mod(m,d,n,D);
+    int ok=k==1?load_it(m,d,n,D):k==2?load_s3m(m,d,n,D):k==3?load_xm(m,d,n,D):k==5?load_stx(m,d,n,D):k==6?load_stm(m,d,n,D):k==7?load_mtm(m,d,n,D):k==8?load_669(m,d,n,D):k==9?load_st26(m,d,n,D):k==10?load_m15(m,d,n,D):load_mod(m,d,n,D);
     if(ok){ ok=0; for(int i=0;i<m->nord;i++) if(m->ord[i]<m->npat) ok=1; }
     if(!ok||!(m->mix=calloc(RATE/8*2+32,sizeof(float)))){ cl(D); return 0; }
     D->rate=RATE; D->chan=chans; D->read=rd; D->seek=sk; D->close=cl;
