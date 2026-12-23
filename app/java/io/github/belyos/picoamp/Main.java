@@ -114,7 +114,7 @@ public final class Main extends Activity {
         d.show(); d.getListView().setOnItemLongClickListener((a, x, w, id) -> { File f = new File(sdir(), l.get(w)); if (w < 3 || !f.isFile()) return false; f.delete(); toast(getString(R.string.deleted) + " " + l.get(w)); d.dismiss(); return true; });
     }
     @SuppressWarnings("deprecation") private void full(boolean on) {
-        full = on; View d = getWindow().getDecorView(); d.setSystemUiVisibility(on && ed == null ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE : 0); v.setKeepScreenOn(on);
+        full = on; View d = getWindow().getDecorView(); d.setSystemUiVisibility(on && ed == null ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE : 0); v.setKeepScreenOn(on); setRequestedOrientation(on && ed == null ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         if (Build.VERSION.SDK_INT >= 33) { if (on && backCb == null) { android.window.OnBackInvokedCallback cb = this::back; backCb = cb; getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, cb); } else if (!on && backCb != null) { getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCb); backCb = null; } }
         root.requestApplyInsets(); v.refresh();
     }
@@ -176,9 +176,9 @@ public final class Main extends Activity {
         final GestureDetector gd; Bitmap sb; long hintAt = -9999; boolean inScope;
         void hint() { hintAt = SystemClock.uptimeMillis(); refresh(); }
         void drawScope(Canvas c, int x0, int y0, int x1, int y1) {
-            int w = x1 - x0, h = y1 - y0; if (w < 20 || h < 20) return; float q = Math.min(1, Math.min(540f / w, 1100f / h)); int bw = Math.max(16, Math.round(w * q)), bh = Math.max(16, Math.round(h * q)); if (sb == null || sb.getWidth() != bw || sb.getHeight() != bh) sb = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+            int w = x1 - x0, h = y1 - y0; if (w < 20 || h < 20) return; int fy1 = y1; if (code == null && h > w) { p.setColor(Color.BLACK); c.drawRect(x0, y0, x1, y1, p); y0 += (h - w) / 2; h = w; y1 = y0 + h; } /* presets are made for wide pictures */ float q = Math.min(1, Math.min(960f / w, Math.min(1100f / h, (float) Math.sqrt(420000f / ((float) w * h))))); int bw = Math.max(16, Math.round(w * q)), bh = Math.max(16, Math.round(h * q)); if (sb == null || sb.getWidth() != bw || sb.getHeight() != bh) sb = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
             N.scope(sb); dst.set(x0, y0, x1, y1); p.setFilterBitmap(true); c.drawBitmap(sb, null, dst, p); long age = SystemClock.uptimeMillis() - hintAt;
-            if (age < 3500) { int al = age < 2800 ? 255 : (int) (255 * (3500 - age) / 700); t.setTextAlign(Paint.Align.CENTER); t.setColor(Color.WHITE); t.setAlpha(al); t.setShadowLayer(6, 0, 0, Color.BLACK); float ts = t.getTextSize(), cx = (x0 + x1) / 2f, cy = y1 - ts * 2.6f; c.drawText(scopeName, cx, cy, t); t.setTextSize(ts * .72f); t.setAlpha(al * 3 / 4); c.drawText(getString(R.string.scopehint), cx, cy + ts * 1.3f, t); t.setTextSize(ts); t.clearShadowLayer(); t.setAlpha(255); t.setTextAlign(Paint.Align.LEFT); }
+            if (age < 3500) { int al = age < 2800 ? 255 : (int) (255 * (3500 - age) / 700); t.setTextAlign(Paint.Align.CENTER); t.setColor(Color.WHITE); t.setAlpha(al); t.setShadowLayer(6, 0, 0, Color.BLACK); float ts = t.getTextSize(), cx = (x0 + x1) / 2f, cy = fy1 - ts * 2.6f; c.drawText(scopeName, cx, cy, t); t.setTextSize(ts * .72f); t.setAlpha(al * 3 / 4); c.drawText(getString(R.string.scopehint), cx, cy + ts * 1.3f, t); t.setTextSize(ts); t.clearShadowLayer(); t.setAlpha(255); t.setTextAlign(Paint.Align.LEFT); }
             if (P.ui != null) postInvalidateOnAnimation();
         }
         @Override protected void onSizeChanged(int w, int h, int a, int b) { size(w, h); }
