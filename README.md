@@ -2,74 +2,66 @@
 
 # Picoamp
 
-**A tiny native music player for Android. It loads classic Winamp skins, plays tracker modules and runs AVS presets.**
+A small music player for Android that uses classic Winamp skins.
 
 [![Build](https://github.com/Belyos/Picoamp/actions/workflows/build.yml/badge.svg)](https://github.com/Belyos/Picoamp/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/Belyos/Picoamp)](https://github.com/Belyos/Picoamp/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-6EFFBE)](LICENSE)
-![Android 9+](https://img.shields.io/badge/Android-9%2B-FF5C8A)
 
 <img src="docs/player.gif" width="300" alt="Picoamp with a rollercoaster superscope in the playlist window"> <img src="docs/eq.png" width="236" alt="Equalizer and one wave per tracker channel">
 
 </div>
 
-> [!NOTE]
-> **Vibe-coded with Claude.** Free, MIT licensed, no warranty of any kind. No ads, no tracking.
+I still use Winamp on my desktop and wanted something like it on my phone. Picoamp is vibe-coded with Claude, so expect some rough edges and please report what breaks. It needs Android 9.
 
-## What it does
+## Features
 
-- **Music:** MP3 (gapless), FLAC, Ogg Vorbis, WAV
-- **Tracker modules:** IT, XM, S3M, MOD, STM, STX, MTM, 669, zipped modules and Unreal `.umx` packages
-- **Skins:** classic `.wsz` skins from a file, or straight from a [Winamp Skin Museum](https://skins.webamp.org) link
-- **Superscope:** write formulas and watch them change while the music plays
-- **AVS presets:** loads classic `.avs` files and ZIP packs with its own engine, about 50 effects
-- **The Mod Archive:** share a module link to Picoamp and it plays. Search inside the app works with your own API key
-- **The rest:** 10-band EQ, spectrum and oscilloscope, background playback, lock screen and headset controls
+- MP3, FLAC, Ogg Vorbis and WAV, gapless for MP3
+- IT, XM, S3M, MOD, STM, STX, MTM and 669 modules, zipped ones too. It also opens Unreal `.umx` files.
+- Winamp 2 skins (`.wsz`). Paste a link from the [Winamp Skin Museum](https://skins.webamp.org) and the app downloads the skin.
+- A superscope you can edit while the music plays
+- AVS presets (`.avs`, or a ZIP full of them). About 50 effects work.
+- Modules from The Mod Archive: share the link to Picoamp. Searching in the app needs your own API key.
+- 10-band equalizer
+- Background playback with lock screen and headset buttons
 
-Everything is under 1 MB, because there are no libraries in it. The decoders, the tracker engine, the skin renderer and the visualizer are written from scratch in C, with a thin layer of Java on top.
+The arm64 APK is about 330 KB. I didn't use any libraries, the decoders and the AVS engine were written for this project in C. The Java part only does the Android stuff.
 
-## Superscope that knows the notes
+## Superscope
 
-A tracker module is a score, not a recording. So Picoamp can tell a formula which channel plays which note right now.
+Tap the logo in the bottom right corner of the player to turn it on. Double tap for full screen, swipe to change the scope, hold to edit the code.
 
 <div align="center">
 <img src="docs/orbit.gif" width="230" alt="One circle per tracker channel"> <img src="docs/tree.gif" width="230" alt="Tree with lights driven by tracker channels"> <img src="docs/ring.gif" width="230" alt="Waveform ring">
 </div>
 
-In the left picture every circle is one tracker channel. The language is the one AVS users know, plus a few extras:
+It takes the same kind of code as the superscope in AVS. When a module is playing you can also read the tracker channels, which is how the circles on the left work: each one follows a channel.
 
 | Name | Meaning |
 |---|---|
 | `nch` | number of channels |
-| `note(c)`, `vol(c)`, `pan(c)` | pitch, loudness and position of channel `c` |
-| `trig(c)` | jumps to 1 on a new note, then fades |
-| `fx(c)`, `ins(c)` | effect and instrument |
-| `bass`, `mid`, `treb`, `b` | levels and beat for any kind of music |
-| `fade`, `zoom`, `rot`, `dx`, `dy` | what happens to the previous picture |
+| `note(c)`, `vol(c)`, `pan(c)` | pitch, volume and panning of channel `c` |
+| `trig(c)` | 1 when a note starts, then fades out |
+| `fx(c)`, `ins(c)` | current effect and instrument |
+| `bass`, `mid`, `treb`, `b` | levels and beat, for any format |
+| `fade`, `zoom`, `rot`, `dx`, `dy` | how the previous frame is faded and moved |
 
-Without a module, eight frequency bands stand in for the channels, so every scope also works with MP3s.
-
-**Controls:** tap the logo at the bottom right of the player to switch the scope on. Double tap for full screen, swipe for the next one, hold to edit the code.
+With an MP3 the channel functions return eight frequency bands, so the same scopes still move.
 
 ## Install
 
-**With [Obtainium](https://github.com/ImranR98/Obtainium)** (updates itself): add this address as an app.
+In [Obtainium](https://github.com/ImranR98/Obtainium), add `https://github.com/Belyos/Picoamp`.
 
-```
-https://github.com/Belyos/Picoamp
-```
+Or download the APK from the [releases page](https://github.com/Belyos/Picoamp/releases/latest). Take `arm64-v8a` unless you have a very old phone. `universal` runs on everything but is bigger.
 
-**By hand:** take the APK from the [latest release](https://github.com/Belyos/Picoamp/releases/latest). Nearly every current phone needs `arm64-v8a`. If you are not sure, take `universal`.
-
-All releases are signed with the same key. SHA-256 of the certificate:
+Certificate SHA-256, if you want to check the signature:
 
 ```
 AB:2F:C6:09:D8:92:55:91:8B:2C:06:D0:12:BA:9D:DA:BD:2B:05:8B:ED:AE:93:54:71:C0:42:B0:D5:CA:23:87
 ```
 
-## Build it yourself
+## Building
 
-No Gradle. You need a JDK and the Android SDK with a platform, build-tools and the NDK.
+You need a JDK and the Android SDK including the NDK. There is no Gradle project, just a shell script.
 
 ```sh
 keytool -genkeypair -keystore my.jks -alias me -keyalg RSA -validity 10000
@@ -77,24 +69,17 @@ ANDROID_HOME=/path/to/sdk KEYSTORE=my.jks KSPASS=yourpassword ./build.sh        
 ANDROID_HOME=/path/to/sdk KEYSTORE=my.jks KSPASS=yourpassword ./build.sh x86_64     # one target
 ```
 
-| Folder | Content |
-|---|---|
-| `core/` | decoders, tracker engine, skins, scope, AVS, audio output (C) |
-| `app/` | Java layer, resources, built-in scopes |
-| `test/` | comparisons against reference decoders, and fuzzers |
-| `tools/` | generator for the MP3 constant tables |
+The C code is in `core/`, the Android part in `app/`. `test/` has the fuzzers and scripts that compare the decoders with ffmpeg and libopenmpt. Those two are only used for testing. The tables in `core/mp3tab.h` are constants from the MP3 standard, extracted from minimp3 (public domain) with `tools/gen_mp3_tables.py`.
 
-The decoders are compared with ffmpeg and libopenmpt, which are used for testing only and are not part of the app. The numbers in `core/mp3tab.h` are constants of the MP3 standard, recovered from the public-domain minimp3.
+## What doesn't work
 
-## Known gaps
+- AAC, Opus, free-format MP3
+- AdLib instruments in S3M files, packed MODs, FAR, ULT
+- AVS effects that load external files (Text, AVI, Picture, SVP, Texer images) and most APE plugins
+- Some presets look different from the original. Open an issue with the `.avs` attached and I'll have a look.
 
-- MP3 free format, Opus and AAC
-- AdLib instruments in S3M, packed MODs, FAR and ULT
-- AVS effects that need external files or plugins: Text, AVI, Picture, SVP, Texer images, most APE plugins
-- AVS colours and timing can differ from the original. If a preset looks wrong, please open an issue
+## License
 
-## Legal
+[MIT](LICENSE). There is no warranty.
 
-Picoamp is an independent project. It is not affiliated with or endorsed by Winamp, the Winamp Skin Museum, Winamp Heritage or The Mod Archive. No skins, presets or music are bundled. They belong to their authors, and you load them yourself. The network is only used when you fetch a skin or use The Mod Archive.
-
-[MIT](LICENSE)
+Picoamp has nothing to do with Winamp, the Skin Museum, Winamp Heritage or The Mod Archive. Skins, presets and music belong to the people who made them and are not included. The app only goes online to fetch a skin or to use The Mod Archive.

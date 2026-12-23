@@ -1,5 +1,5 @@
 # Security
 
-Picoamp opens files from strangers: skins, presets, modules, music. If you find a file that crashes it or does something worse, please report it privately through **Security → Report a vulnerability** on GitHub and attach the file.
+If a skin, preset or music file crashes Picoamp in a way that looks exploitable, please don't open a public issue. Use "Report a vulnerability" on the Security tab and attach the file.
 
-Only the latest release gets fixes. The parsers are tested with the fuzzers in `test/` under AddressSanitizer and UndefinedBehaviorSanitizer.
+Only the latest release gets fixes.
