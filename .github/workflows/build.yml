@@ -4,6 +4,7 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  workflow_dispatch:            # "Run workflow" on main builds, signs and publishes the current version
 permissions:
   contents: read
 concurrency:
@@ -56,11 +57,10 @@ jobs:
           retention-days: 7
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     needs: apk
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    environment: release        # holds KEYSTORE_B64 and KSPASS
     permissions:
       contents: write
     steps:
@@ -72,7 +72,7 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "::notice::No signing key in the 'release' environment, skipping the release."; fi
+          if [ -n "$KEYSTORE_B64" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "::error::Secrets KEYSTORE_B64 and KSPASS are missing."; exit 1; fi
       - if: steps.key.outputs.ok
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" "platforms;$PLATFORM" "build-tools;$TOOLS" >/dev/null
       - name: Build, sign and verify
@@ -83,7 +83,7 @@ jobs:
           KEYSTORE: ${{ runner.temp }}/picoamp.jks
         run: |
           V=$(sed -n 's/.*versionName="\([^"]*\)".*/\1/p' app/AndroidManifest.xml)
-          [ "v$V" = "$GITHUB_REF_NAME" ] || { echo "::error::Tag $GITHUB_REF_NAME does not match version $V"; exit 1; }
+          [ "$GITHUB_REF_TYPE" != tag ] || [ "v$V" = "$GITHUB_REF_NAME" ] || { echo "::error::Tag $GITHUB_REF_NAME does not match version $V"; exit 1; }
           trap 'rm -f "$KEYSTORE"' EXIT
           printf %s "$KEYSTORE_B64" | base64 -d > "$KEYSTORE"
           ./release.sh
@@ -93,5 +93,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && { echo "::notice::Release exists already, leaving it alone."; exit 0; }
-          gh release create "$GITHUB_REF_NAME" dist/* -R "$GITHUB_REPOSITORY" --verify-tag --title "Picoamp ${GITHUB_REF_NAME#v}" --generate-notes
+          V=$(sed -n 's/.*versionName="\([^"]*\)".*/\1/p' app/AndroidManifest.xml)
+          if gh release view "v$V" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "::error::v$V is out already. Raise versionName and versionCode first."; exit 1; fi
+          gh release create "v$V" dist/* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Picoamp $V" --notes-file docs/release-notes.md
