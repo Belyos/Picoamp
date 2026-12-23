@@ -31,7 +31,7 @@ static int eat(C*c,const char*t){ ws(c); size_t n=strlen(t); if(strncmp(c->p,t,n
 static int var(C*c,const char*n){ if(!strncmp(n,"reg",3)&&isdigit((uint8_t)n[3])&&isdigit((uint8_t)n[4])&&!n[5]) return NV+(n[3]-'0')*10+n[4]-'0'; Ex*g=c->g; for(int i=0;i<g->nv;i++) if(!strcmp(g->nm[i],n)) return i; if(g->nv==NV){ fail(c,"too many variables"); return 0; } strcpy(g->nm[g->nv],n); return g->nv++; }
 static void expr(C*c); static void seq(C*c,const char*end);
 static void block(C*c){ seq(c,",)"); }                               /* argument: may hold a;b;c */
-static int asg(C*c){ ws(c); const char*p=c->p; if(p[0]=='='&&p[1]!='='){ c->p++; return O_DUP; } if(p[1]=='='){ int o=p[0]=='+'?O_ADD:p[0]=='-'?O_SUB:p[0]=='*'?O_MUL:p[0]=='/'?O_DIV:p[0]=='%'?O_MOD:p[0]=='|'?O_OR:p[0]=='&'?O_AND:p[0]=='^'?O_POW:-1; if(o>=0){ c->p+=2; return o; } } return -1; }
+static int asg(C*c){ ws(c); const char*p=c->p; if(p[0]=='='&&p[1]!='='){ c->p++; return O_DUP; } if(p[0]&&p[1]=='='){ int o=p[0]=='+'?O_ADD:p[0]=='-'?O_SUB:p[0]=='*'?O_MUL:p[0]=='/'?O_DIV:p[0]=='%'?O_MOD:p[0]=='|'?O_OR:p[0]=='&'?O_AND:p[0]=='^'?O_POW:-1; if(o>=0){ c->p+=2; return o; } } return -1; }
 static void need(C*c,const char*t){ if(!eat(c,t)){ char b[24]; snprintf(b,sizeof b,"expected '%s'",t); fail(c,b); } }
 static void prim(C*c){
     if(c->bad) return; ws(c); const char*p=c->p;
