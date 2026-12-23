@@ -28,6 +28,8 @@ final class N {
     /** init, frame, beat, point as UTF-8. Returns null or an error message. */
     static native String setscope(byte[][] code);
     static native boolean scope(Bitmap b);
+    /** Loads an AVS preset. Null or empty = fine, "!" = unusable, else the names of unsupported effects. */
+    static native String loadavs(byte[] f);
     /** Called from the audio thread when a track has finished. */
     static void ended(boolean hasNext) { P.main.post(() -> P.onEnded(hasNext)); }
 }

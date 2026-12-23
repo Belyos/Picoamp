@@ -23,7 +23,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class Main extends Activity {
-    static final int FILES = 1, TREE = 2, SKIN = 3, W = 275, MAXSKIN = 16 << 20; static final String MUSEUM = "https://skins.webamp.org/";
+    static final int FILES = 1, TREE = 2, SKIN = 3, AVS = 4, W = 275, MAXSKIN = 16 << 20; static final String MUSEUM = "https://skins.webamp.org/";
     static final int PREV = 1, PLAY = 2, PAUSE = 3, STOP = 4, NEXT = 5, OPEN = 6, SHUF = 7, REP = 8, PLWIN = 10, SEEK = 11, MENU = 14, MIN = 18, CLOSE = 19, PRESET = 20, ADD = 21, LOGO = 22;
     private static boolean skinned; private V v; private final Arch arch = new Arch(this); private LinearLayout root, ed; private boolean scopeOn, full; private String scopeName = ""; private String[] code = {"", "", "", ""}; private Object backCb;
 
@@ -90,14 +90,16 @@ public final class Main extends Activity {
     private static byte[][] enc(String[] c) { byte[][] b = new byte[4][]; for (int i = 0; i < 4; i++) b[i] = c[i].getBytes(java.nio.charset.StandardCharsets.UTF_8); return b; }
     private void pickScope(String n, boolean show) {
         byte[] b = null; File f = new File(sdir(), n); try { if (f.isFile()) b = Files.readAllBytes(f.toPath()); else try (InputStream in = getAssets().open("scopes/" + n)) { b = slurp(in); } } catch (IOException e) { }
-        if (b == null) { if (!show) return; toast(n); return; } String[] c = new String(b, java.nio.charset.StandardCharsets.UTF_8).split("\u0001", -1); code = new String[]{"", "", "", ""}; System.arraycopy(c, 0, code, 0, Math.min(4, c.length)); scopeName = n; String er = N.setscope(enc(code)); if (er != null) toast(er); P.sp().edit().putString("scope", n).apply(); if (show) v.hint();
+        if (b == null) { if (!show) return; toast(n); return; }
+        if (n.endsWith(".avs")) { String er = N.loadavs(b); if (er != null && er.startsWith("!")) { toast(getString(R.string.badavs)); return; } scopeName = n; code = null; P.sp().edit().putString("scope", n).apply(); if (show) { v.hint(); if (er != null && !er.isEmpty()) toast(getString(R.string.partavs) + " " + er); } return; }
+        String[] c = new String(b, java.nio.charset.StandardCharsets.UTF_8).split("\u0001", -1); code = new String[]{"", "", "", ""}; System.arraycopy(c, 0, code, 0, Math.min(4, c.length)); scopeName = n; String er = N.setscope(enc(code)); if (er != null) toast(er); P.sp().edit().putString("scope", n).apply(); if (show) v.hint();
     }
     private void stepScope(int d) { ArrayList<String> l = scopeList(); if (l.isEmpty()) return; int i = l.indexOf(scopeName); pickScope(l.get(((i < 0 ? 0 : i + d) + l.size()) % l.size()), true); }
     private void setScope(boolean on) { scopeOn = on; P.sp().edit().putBoolean("scopeOn", on).apply(); if (on) { N.getprefs(P.prefs); if (P.prefs[5] <= 0) { P.prefs[5] = 1; N.prefs(P.prefs); } v.hint(); } v.refresh(); }
     private void toggleScope() { setScope(!scopeOn); }
     private void scopes() {
-        ArrayList<String> l = scopeList(); l.add(0, getString(R.string.newscope)); AlertDialog d = dlg().setTitle("Superscope").setItems(l.toArray(new String[0]), (x, w) -> { if (!scopeOn) setScope(true); if (w == 0) { code = new String[]{"n=200;", "", "", "x=i*2-1; y=v;"}; N.setscope(enc(code)); scopeName = getString(R.string.newscope); edit(); } else pickScope(l.get(w), true); }).create();
-        d.show(); d.getListView().setOnItemLongClickListener((a, x, w, id) -> { File f = new File(sdir(), l.get(w)); if (w == 0 || !f.isFile()) return false; f.delete(); toast(getString(R.string.deleted) + " " + l.get(w)); d.dismiss(); return true; });
+        ArrayList<String> l = scopeList(); l.add(0, getString(R.string.newscope)); l.add(1, getString(R.string.loadavs)); AlertDialog d = dlg().setTitle("Superscope").setItems(l.toArray(new String[0]), (x, w) -> { if (!scopeOn) setScope(true); if (w == 0) { code = new String[]{"n=200;", "", "", "x=i*2-1; y=v;"}; N.setscope(enc(code)); scopeName = getString(R.string.newscope); edit(); } else if (w == 1) pick(AVS); else pickScope(l.get(w), true); }).create();
+        d.show(); d.getListView().setOnItemLongClickListener((a, x, w, id) -> { File f = new File(sdir(), l.get(w)); if (w < 2 || !f.isFile()) return false; f.delete(); toast(getString(R.string.deleted) + " " + l.get(w)); d.dismiss(); return true; });
     }
     @SuppressWarnings("deprecation") private void full(boolean on) {
         full = on; View d = getWindow().getDecorView(); d.setSystemUiVisibility(on && ed == null ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE : 0); v.setKeepScreenOn(on);
@@ -108,6 +110,7 @@ public final class Main extends Activity {
     @SuppressWarnings("deprecation") @Override public void onBackPressed() { if (full) back(); else super.onBackPressed(); }
     private boolean fullBefore;
     private void edit() {
+        if (code == null) { toast(getString(R.string.noedit)); return; }
         fullBefore = full; Context c = new ContextThemeWrapper(this, android.R.style.Theme_Material); float dp = getResources().getDisplayMetrics().density; int pad = (int) (8 * dp); ed = new LinearLayout(c); ed.setOrientation(LinearLayout.VERTICAL); ed.setBackgroundColor(0xFF14121E);
         LinearLayout bar = new LinearLayout(c); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setPadding(pad, 0, pad, 0); TextView er = new TextView(c); er.setTypeface(Typeface.MONOSPACE); er.setTextSize(12); er.setMaxLines(2); bar.addView(er, new LinearLayout.LayoutParams(0, -2, 1));
         Button sv = new Button(c, null, android.R.attr.borderlessButtonStyle), cl = new Button(c, null, android.R.attr.borderlessButtonStyle); sv.setText(R.string.save); cl.setText(R.string.close); bar.addView(sv); bar.addView(cl); ed.addView(bar);
@@ -126,8 +129,8 @@ public final class Main extends Activity {
 
     /* ---- menus ---- */
     private void pick(int what) {
-        Intent i = what == TREE ? new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE) : new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, what == FILES);
-        if (what != SKIN) i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Music"));
+        Intent i = what == TREE ? new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE) : new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, what == FILES || what == AVS);
+        if (what == FILES || what == TREE) i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Music"));
         try { startActivityForResult(i, what); } catch (ActivityNotFoundException e) { toast(e.getMessage()); }
     }
     private void add() { dlg().setItems(new String[]{getString(R.string.files), getString(R.string.folder), "ModArchive"}, (d, w) -> { if (w == 2) arch.open(); else pick(w == 0 ? FILES : TREE); }).show(); }
@@ -140,6 +143,7 @@ public final class Main extends Activity {
         if (q == TREE && d.getData() != null) { try { cr.takePersistableUriPermission(d.getData(), fl); } catch (SecurityException e) { } toast(getString(R.string.scanning)); P.addTree(d.getData(), n -> toast(n + " " + getString(R.string.found))); return; }
         ArrayList<Uri> u = new ArrayList<>(); if (d.getClipData() != null) for (int i = 0; i < d.getClipData().getItemCount(); i++) u.add(d.getClipData().getItemAt(i).getUri()); else if (d.getData() != null) u.add(d.getData());
         if (q == SKIN) { if (!u.isEmpty()) P.meta.execute(() -> { try (InputStream in = cr.openInputStream(u.get(0))) { byte[] z = slurp(in); String n = P.nameOf(u.get(0)); P.main.post(() -> install(z, n)); } catch (Exception e) { P.main.post(() -> toast(getString(R.string.failed) + " " + e.getMessage())); } }); return; }
+        if (q == AVS) { P.meta.execute(() -> { String n = null; String bad = null; for (Uri x : u) try (InputStream in = cr.openInputStream(x)) { byte[] z = slurp(in); if (z.length < 25 || !new String(z, 0, 19, "ISO-8859-1").equals("Nullsoft AVS Preset")) { bad = P.nameOf(x); continue; } String m = P.nameOf(x).replaceAll("(?i)\\.avs$", "").replaceAll("[^\\p{L}\\p{N} ._()-]", "_"); if (m.length() > 80) m = m.substring(0, 80); n = m + ".avs"; Files.write(new File(sdir(), n).toPath(), z); } catch (Exception e) { bad = e.getMessage(); } String f = n, b = bad; P.main.post(() -> { if (b != null) toast(getString(R.string.badavs) + " " + b); if (f != null) { if (!scopeOn) setScope(true); pickScope(f, true); } }); }); return; }
         for (Uri x : u) try { cr.takePersistableUriPermission(x, fl); } catch (SecurityException e) { } P.addUris(u, true);
     }
     void event(int e) {
