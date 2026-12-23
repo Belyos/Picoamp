@@ -52,8 +52,8 @@ static float sine[256];
 static int smp_alloc(Smp*s){ int st=s->st?2:1; if(s->len<=0||s->len>1<<28){ s->len=0; return 0; } int16_t*p=calloc((size_t)(s->len+2*G)*st,2); if(!p){s->len=0;return 0;} s->d=p; return 1; }
 static int16_t *lane(Smp*s,int c){ return s->d+G+c*(s->len+2*G); }
 static void smp_fix(Smp*s){
-    if(s->ls<0)s->ls=0; if(s->le>s->len)s->le=s->len; if(s->loop&&s->le-s->ls<1)s->loop=0;
-    if(s->ss<0)s->ss=0; if(s->se>s->len)s->se=s->len; if(s->sus&&s->se-s->ss<1)s->sus=0;
+    s->ls=clampi(s->ls,0,s->len); s->le=clampi(s->le,0,s->len); if(s->le-s->ls<1)s->loop=0;
+    s->ss=clampi(s->ss,0,s->len); s->se=clampi(s->se,0,s->len); if(s->se-s->ss<1)s->sus=0;
 }
 typedef struct { const uint8_t*p,*e; uint32_t b; int n; } ZB;
 static uint32_t zg(ZB*z,int n){ uint32_t v=0; for(int i=0;i<n;){ if(!z->n){ z->b=z->p<z->e?*z->p++:0; z->n=8; } int k=n-i<z->n?n-i:z->n; v|=(z->b&((1u<<k)-1))<<i; z->b>>=k; z->n-=k; i+=k; } return v; }
@@ -560,6 +560,7 @@ static void interp(const int16_t*d,float*o,int n,int64_t pos,int64_t inc){
 static int fetch(Voice*v,float*A,float*B,int n,double f){
     Smp*s=v->s; int sus=s->sus&&!v->rel,lp=sus||s->loop,ls=sus?s->ss:s->ls,le=lp?(sus?s->se:s->le):s->len,bd=sus?s->sbidi:s->bidi,k=0;
     double st=f/RATE; if(st>2000)st=2000; int64_t inc=(int64_t)(st*4294967296.); if(inc<1)inc=1; int64_t E=(int64_t)le<<32,S=(int64_t)ls<<32,L=E-S;
+    if(!lp) v->dir=1; if(v->dir>0&&v->pos<0) v->pos=0;
     const int16_t*d=lane(s,0),*d2=s->st?lane(s,1):0; if(A==0){ /* dry run */
         if(!lp){ v->pos+=inc*n; if(v->pos>=E) return 0; return n; } }
     while(k<n){
@@ -580,6 +581,7 @@ static int fetch(Voice*v,float*A,float*B,int n,double f){
 }
 /* Paula keeps running: a swapped sample starts when the current loop or sample is over, and an ended channel can wake up again */
 static int pull(M*m,Voice*v,float*A,float*B,int n,double f){
+    if(v->bg&&(v->idle||!v->s->d)) return 0;
     if(m->type!=T_MOD||v->bg) return fetch(v,A,B,n,f);
     int k=0; while(k<n){
         if(v->nxt){ Smp*s=v->s; int64_t E=(int64_t)(s->loop?s->le:s->len)<<32,inc=(int64_t)(f/RATE*4294967296.); if(inc<1)inc=1; int c=0; if(!v->idle&&v->pos<E){ int64_t z=(E-v->pos+inc-1)/inc; c=z<n-k?(int)z:n-k; fetch(v,A?A+k:0,B?B+k:0,c,f); k+=c; if(v->pos<E&&k>=n) return n; }
