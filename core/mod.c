@@ -508,7 +508,7 @@ static void advance_row(M*m){
     else if(m->loopr>=0){ loopseen(m,m->loopr,m->r); m->r=m->loopr; m->loopr=-1; m->jmp=-1; m->posj=0; m->brow=0; if(m->r>=rowsof(m,m->o)) next=1; }
     else if(m->posj){ next=1; row=m->brow; m->brow=0; } else if(++m->r>=rowsof(m,m->o)) next=1;
     if(!next) return;
-    m->lj=2; m->o=m->jmp>=0?m->jmp:m->o+1; m->r=row; m->jmp=-1; m->posj=0; if(!pt) for(int i=0;i<m->nch;i++) m->ch[i].looprow=0;
+    m->lj=2; m->o=m->jmp>=0?m->jmp:m->o+1; m->r=row; m->jmp=-1; m->posj=0; if(m->type==T_S3M) m->ch->looprow=0;
 }
 static int settle(M*m){                                             /* skip markers, detect end */
     for(int g=0;g<600;g++){
