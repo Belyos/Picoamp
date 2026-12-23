@@ -2,10 +2,10 @@
 #define EXPR_H
 #include "scope.h"
 #define EX_NV 512
-typedef struct { uint8_t op; int32_t i; double k; } Op;
-typedef struct { Op*o; int n,cap; } Code;
+typedef struct { const double*a,*b; double*d,k; int op,j; } Ins;      /* *d = *a op *b */
+typedef struct { Ins*o; int n; } Code;
 /* one variable namespace with four code slots (0 init, 1 frame, 2 beat, 3 point) and a private megabuf; reg00-99 and gmegabuf are shared */
-typedef struct { Code c[4]; double V[EX_NV]; char nm[EX_NV][24]; int nv; float*mem; } Ex;
+typedef struct { Code c[4]; double V[EX_NV]; char nm[EX_NV][24]; int nv,avs; float*mem; } Ex;   /* avs: | & round, % takes absolute values, as the original does */
 Ex*  ex_new(const char*names);      /* space separated; they get V[0], V[1], ... in that order */
 int  ex_comp(Ex*,int slot,const char*src,char*err,int cap);   /* on failure the slot stays empty */
 void ex_run(Ex*,int slot);

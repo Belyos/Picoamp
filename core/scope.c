@@ -11,16 +11,17 @@
 enum { O_K,O_L,O_S,O_POP,O_DUP,O_ADD,O_SUB,O_MUL,O_DIV,O_MOD,O_POW,O_OR,O_AND,O_NEG,O_NOT,O_EQ,O_NE,O_LT,O_GT,O_LE,O_GE,O_JZ,O_JNZ,O_JMP,O_LOOP,O_NEXT,O_BOOL,O_ML,O_MS,O_GL,O_GS,O_F };
 enum { F_SIN,F_COS,F_TAN,F_ASIN,F_ACOS,F_ATAN,F_ATAN2,F_SQR,F_SQRT,F_INVSQRT,F_POW,F_EXP,F_LOG,F_LOG10,F_ABS,F_MIN,F_MAX,F_SIGN,F_RAND,F_FLOOR,F_CEIL,F_SIGMOID,F_BNOT,F_BAND,F_BOR,F_EQUAL,F_ABOVE,F_BELOW,F_OSC,F_SPEC,F_TIME,F_NOTE,F_VOL,F_TRIG,F_PAN,F_FX,F_INS,F_FRAC,F_MIX,F_ZERO1,F_ZERO2,F_N };
 static const struct { const char*n; uint8_t a; } FT[F_N]={{"sin",1},{"cos",1},{"tan",1},{"asin",1},{"acos",1},{"atan",1},{"atan2",2},{"sqr",1},{"sqrt",1},{"invsqrt",1},{"pow",2},{"exp",1},{"log",1},{"log10",1},{"abs",1},{"min",2},{"max",2},{"sign",1},{"rand",1},{"floor",1},{"ceil",1},{"sigmoid",2},{"bnot",1},{"band",2},{"bor",2},{"equal",2},{"above",2},{"below",2},{"getosc",3},{"getspec",3},{"gettime",1},{"note",1},{"vol",1},{"trig",1},{"pan",1},{"fx",1},{"ins",1},{"frac",1},{"mix",3},{"getkbmouse",1},{"setmousepos",2}};
-static double REG[100]; static float*gmem; int ex_budget;
+typedef struct { uint8_t op; int32_t i; double k; } Op; typedef struct { Op*o; int n,cap; } Stk;
+static double REG[100],TMP[256]; static float*gmem; int ex_budget;
 enum { X_n,X_b,X_i,X_v,X_x,X_y,X_w,X_h,X_red,X_green,X_blue,X_linesize,X_skip,X_drawmode,X_nch,X_mod,X_time,X_dt,X_fade,X_zoom,X_rot,X_dx,X_dy,X_bass,X_mid,X_treb,X_FIX };
 static const char XN[]="n b i v x y w h red green blue linesize skip drawmode nch mod time dt fade zoom rot dx dy bass mid treb";
 static Ex*prog;
 
 /* ---------------- compiler ---------------- */
-typedef struct { const char*s,*p; Ex*g; Code*c; char*err; int cap,bad,depth,sec,lab; } C;
+typedef struct { const char*s,*p; Ex*g; Stk*c; char*err; int cap,bad,depth,sec,lab; } C;
 static void fail(C*c,const char*m){ if(c->bad) return; c->bad=1; int l=1; for(const char*q=c->s;q<c->p;q++) if(*q=='\n') l++; static const char*S[4]={"init","frame","beat","point"}; snprintf(c->err,c->cap,"%s:%d: %s",S[c->sec],l,m); }
 static double bin(int op,double x,double y);
-static int em(C*c,int op,int i,double k){ Code*q=c->c;
+static int em(C*c,int op,int i,double k){ Stk*q=c->c;
     if(q->n>c->lab&&op==O_NEG&&q->o[q->n-1].op==O_K){ q->o[q->n-1].k=-q->o[q->n-1].k; return q->n-1; }
     if(op>=O_ADD&&op<=O_DIV&&q->n>c->lab+1&&q->o[q->n-1].op==O_K&&q->o[q->n-2].op==O_K){ q->n--; q->o[q->n-1].k=bin(op,q->o[q->n-1].k,q->o[q->n].k); return q->n-1; }
     if(q->n==q->cap){ int n=q->cap?q->cap*2:64; Op*t=n>65536?0:realloc(q->o,n*sizeof*t); if(!t){ fail(c,"too long"); return 0; } q->o=t;q->cap=n; } q->o[q->n]=(Op){(uint8_t)op,i,k}; return q->n++; }
@@ -61,7 +62,25 @@ static void seq(C*c,const char*end){                                 /* a;b;c ->
     int k=0; for(;!c->bad;){ ws(c); while(*c->p==';'){ c->p++; ws(c); } if(!*c->p||strchr(end,*c->p)) break; if(k++) em(c,O_POP,0,0); expr(c); ws(c); if(*c->p&&*c->p!=';'&&!strchr(end,*c->p)) fail(c,"missing ';' or operator"); } if(!k) em(c,O_K,0,0); if(!*c->p&&*end) fail(c,"missing ')'"); }
 static double bin(int op,double x,double y){ return op==O_ADD?x+y:op==O_SUB?x-y:op==O_MUL?x*y:y==0?0:x/y; }
 Ex*ex_new(const char*n){ Ex*g=calloc(1,sizeof*g); if(g) while(*n){ size_t l=strcspn(n," "); memcpy(g->nm[g->nv++],n,l); n+=l; if(*n) n++; } return g; }
-int ex_comp(Ex*g,int k,const char*src,char*err,int cap){ char d[8]; if(!cap){ err=d; cap=8; } *err=0; g->c[k].n=0; C c={src,src,g,g->c+k,err,cap,0,0,k,0}; seq(&c,""); if(c.bad) g->c[k].n=0; return !c.bad; }
+/* stack code -> three address code; operands on the stack stay plain references as long as possible, jumps and labels force them into TMP[depth] */
+typedef struct { const double*p; double k; } Ref; typedef struct { Ins*o; int n,cap,bad,s; Ref st[256]; } Low;   /* p 0 = constant */
+static void put(Low*l,int op,Ref a,Ref b,double*d,int j){ if(l->n==l->cap){ int c=l->cap?l->cap*2:64; Ins*t=realloc(l->o,(size_t)c*sizeof*t); if(!t){ l->bad=1; return; } l->o=t; l->cap=c; } l->o[l->n++]=(Ins){a.p,b.p,d,a.p?b.k:a.k,op,j}; }
+static const Ref NOREF={TMP,0};
+static void home(Low*l,int i){ if(l->st[i].p!=TMP+i){ put(l,O_L,l->st[i],NOREF,TMP+i,0); l->st[i].p=TMP+i; } }
+static void flush(Low*l){ for(int i=0;i<l->s;i++) home(l,i); }
+static int lower(Ex*g,const Stk*c,Code*out){
+    int n=c->n,dead=0; int*mp=calloc((size_t)n+1,2*sizeof*mp),*dep=mp+n+1; Low*l=calloc(1,sizeof*l); if(!mp||!l){ free(mp); free(l); return 0; } for(int i=0;i<=n;i++) dep[i]=-1; for(int i=0;i<n;i++){ int o=c->o[i].op; if(o==O_JZ||o==O_JNZ||o==O_JMP||o==O_LOOP||o==O_NEXT) dep[c->o[i].i]=0; }
+    for(int i=0;i<=n&&!l->bad;i++){ if(dep[i]>=0){ if(dead){ l->s=dep[i]; for(int q=0;q<l->s;q++) l->st[q].p=TMP+q; } else flush(l); dead=0; } mp[i]=l->n; if(i==n) break; const Op*q=c->o+i; int o=q->op,s=l->s; Ref*t=l->st; if(s>250){ l->bad=1; break; }
+        switch(o){ case O_K: t[l->s++]=(Ref){0,q->k}; break; case O_L: t[l->s++]=(Ref){q->i<NV?g->V+q->i:REG+q->i-NV,0}; break; case O_POP: l->s--; break; case O_DUP: home(l,s-1); t[l->s++]=t[s-1]; break;
+        case O_S: { double*d=q->i<NV?g->V+q->i:REG+q->i-NV; for(int k=0;k<s-1;k++) if(t[k].p==d) home(l,k); if(t[s-1].p==TMP+s-1&&l->n&&dep[i]<0&&l->o[l->n-1].d==TMP+s-1) l->o[l->n-1].d=d; else put(l,O_L,t[s-1],NOREF,d,0); t[s-1]=(Ref){d,0}; break; }
+        case O_JZ: case O_JNZ: case O_LOOP: { Ref a=t[--l->s]; flush(l); put(l,o,a,NOREF,TMP+255,q->i); dep[q->i]=l->s; break; }
+        case O_JMP: case O_NEXT: flush(l); put(l,o,NOREF,NOREF,TMP+255,q->i); if(o==O_JMP){ dep[q->i]=l->s; dead=1; } break;
+        case O_NEG: case O_NOT: case O_BOOL: case O_ML: case O_GL: put(l,o,t[s-1],NOREF,TMP+s-1,0); t[s-1].p=TMP+s-1; break;
+        case O_MS: case O_GS: if(!t[s-2].p) home(l,s-2); put(l,o,t[s-2],t[s-1],TMP+255,0); t[s-2]=t[s-1]; l->s--; if(t[s-2].p==TMP+s-1){ t[s-2].p=TMP+s-1; if(c->o[i+1].op!=O_POP||i+1>=n) home(l,s-2); } break;
+        default: { int a=2,z=o; if(o==O_F){ a=FT[q->i].a; z=64+q->i; } int b=s-a; if(a==3) for(int k=b;k<s;k++) home(l,k); else if(a==2&&!t[b].p&&!t[b+1].p) home(l,b); put(l,z,t[b],a==2?t[b+1]:NOREF,TMP+b,0); t[b].p=TMP+b; l->s=b+1; } } }
+    int ok=!l->bad; if(ok) for(int i=0;i<l->n;i++){ Ins*q=l->o+i; q->j=mp[q->j]; if(!q->a) q->a=&q->k; if(!q->b) q->b=&q->k; } else { free(l->o); l->o=0; l->n=0; }
+    free(out->o); out->o=l->o; out->n=l->n; free(l); free(mp); return ok; }
+int ex_comp(Ex*g,int k,const char*src,char*err,int cap){ char d[8]; if(!cap){ err=d; cap=8; } *err=0; g->c[k].n=0; Stk t={0,0,0}; C c={src,src,g,&t,err,cap,0,0,k,0}; seq(&c,""); if(!c.bad){ em(&c,O_POP,0,0); if(!c.bad&&!lower(g,&t,g->c+k)) fail(&c,"too complex"); } free(t.o); return !c.bad; }
 void ex_free(Ex*g){ if(g){ for(int i=0;i<4;i++) free(g->c[i].o); free(g->mem); free(g); } }
 void ex_reset(void){ memset(REG,0,sizeof REG); free(gmem); gmem=0; }
 
@@ -78,21 +97,18 @@ static double fn(int f,const double*a){ int c; switch(f){
     case F_TIME:return T-a[0];case F_NOTE:return (c=ci(a[0]))<0?0:K[c].note;case F_VOL:return (c=ci(a[0]))<0?0:K[c].vol;case F_TRIG:return (c=ci(a[0]))<0?0:K[c].trig;case F_PAN:return (c=ci(a[0]))<0?0:K[c].pan;case F_FX:return (c=ci(a[0]))<0?0:K[c].fx;case F_INS:return (c=ci(a[0]))<0?0:K[c].ins;case F_FRAC:return a[0]-floor(a[0]);case F_MIX:return a[0]+(a[1]-a[0])*a[2]; } return 0; }
 static void store(float**m,double x,double y){ if(!*m) *m=calloc(MEM,sizeof**m); if(*m&&x>=0&&x<MEM&&fabs(y)<1e30) (*m)[(int)x]=(float)y; }
 void ex_run(Ex*g,int slot){
-    const Code*c=g->c+slot; double*V=g->V,st[260]; int budget=ex_budget; int s=0,lp[16],l=0; const Op*o=c->o;
-    for(int p=0;p<c->n;p++){ const Op*q=o+p; if(--budget<0) break; switch(q->op){
-        case O_K: st[s++]=q->k; break; case O_L: st[s++]=q->i<NV?V[q->i]:REG[q->i-NV]; break; case O_S: { double x=st[s-1]; if(!(fabs(x)<1e30)) x=st[s-1]=0; if(q->i<NV)V[q->i]=x; else REG[q->i-NV]=x; break; } case O_POP: s--; break; case O_DUP: st[s]=st[s-1]; s++; break;
-        #define B(e) { double y=st[--s],x=st[s-1]; (void)x;(void)y; st[s-1]=(e); break; }
-        case O_ADD: B(x+y) case O_SUB: B(x-y) case O_MUL: B(x*y) case O_DIV: B(y==0?0:x/y) case O_POW: B(pow(x,y)) case O_EQ: B(fabs(x-y)<1e-5) case O_NE: B(fabs(x-y)>=1e-5) case O_LT: B(x<y) case O_GT: B(x>y) case O_LE: B(x<=y) case O_GE: B(x>=y)
-        #define I(v) (fabs(v)<9e15?(int64_t)(v):0)
-        case O_MOD: B((I(y)==0?0:(double)(I(x)%I(y)))) case O_OR: B((double)(I(x)|I(y))) case O_AND: B((double)(I(x)&I(y)))
-        case O_NEG: st[s-1]=-st[s-1]; break; case O_NOT: st[s-1]=fabs(st[s-1])<1e-5; break; case O_BOOL: st[s-1]=fabs(st[s-1])>=1e-5; break;
-        case O_JZ: if(fabs(st[--s])<1e-5) p=q->i-1; break; case O_JNZ: if(fabs(st[--s])>=1e-5) p=q->i-1; break; case O_JMP: p=q->i-1; break;
-        case O_LOOP: { double n=st[--s]; if(!(n>=1)||l==16){ p=q->i-1; break; } lp[l++]=n>65536?65536:(int)n; break; } case O_NEXT: if(--lp[l-1]>0) p=q->i-1; else l--; break;
-        case O_ML: case O_GL: { const float*m=q->op==O_ML?g->mem:gmem; double x=st[s-1]; st[s-1]=m&&x>=0&&x<MEM?m[(int)x]:0; break; } case O_MS: case O_GS: { double y=st[--s]; store(q->op==O_MS?&g->mem:&gmem,st[s-1],y); st[s-1]=y; break; }
-        case O_F: { int n=FT[q->i].a; s-=n; double r=fn(q->i,st+s); st[s++]=fabs(r)<1e30?r:0; break; } }
-        if(s>250) break; }
-    ex_budget=budget;
-}
+    const Ins*const s=g->c[slot].o,*const e=s+g->c[slot].n; int lp[16],ls[16],l=0,avs=g->avs; if(s==e||ex_budget<=0) return; ex_budget-=(int)(e-s);
+    for(const Ins*o=s;o<e;o++){ double x=*o->a,y=*o->b,r; switch(o->op){
+        case O_L: r=x; break; case O_ADD: r=x+y; break; case O_SUB: r=x-y; break; case O_MUL: r=x*y; break; case O_DIV: r=y==0?0:x/y; break; case O_POW: r=pow(x,y); break; case O_NEG: r=-x; break;
+        case O_EQ: case 64+F_EQUAL: r=fabs(x-y)<1e-5; break; case O_NE: r=fabs(x-y)>=1e-5; break; case O_LT: case 64+F_BELOW: r=x<y; break; case O_GT: case 64+F_ABOVE: r=x>y; break; case O_LE: r=x<=y; break; case O_GE: r=x>=y; break;
+        #define I(v) (fabs(v)<9e15?(int64_t)(avs?rint(v):(v)):0)
+        case O_MOD: { int64_t p=I(x),q=I(y); if(avs){ if(p<0)p=-p; if(q<0)q=-q; } r=q?(double)(p%q):0; break; } case O_OR: r=(double)(I(x)|I(y)); break; case O_AND: r=(double)(I(x)&I(y)); break;
+        case O_NOT: case 64+F_BNOT: r=fabs(x)<1e-5; break; case O_BOOL: r=fabs(x)>=1e-5; break; case 64+F_BAND: r=(fabs(x)>1e-5)&(fabs(y)>1e-5); break; case 64+F_SQR: r=x*x; break; case 64+F_SQRT: r=sqrt(fabs(x)); break; case 64+F_ABS: r=fabs(x); break; case 64+F_MIN: r=x<y?x:y; break; case 64+F_MAX: r=x>y?x:y; break; case 64+F_SIN: r=sin(x); break; case 64+F_COS: r=cos(x); break;
+        case O_JZ: if(fabs(x)<1e-5) o=s+o->j-1; continue; case O_JNZ: if(fabs(x)>=1e-5) o=s+o->j-1; continue; case O_JMP: o=s+o->j-1; continue;
+        case O_LOOP: if(!(x>=1)||l==16){ o=s+o->j-1; continue; } ls[l]=(int)(o-s); lp[l++]=x>65536?65536:(int)x; continue; case O_NEXT: if(--lp[l-1]>0){ if((ex_budget-=(int)(o-s)-ls[l-1])<0) return; o=s+o->j-1; } else l--; continue;
+        case O_ML: case O_GL: { const float*m=o->op==O_ML?g->mem:gmem; r=m&&x>=0&&x<MEM?m[(int)x]:0; break; } case O_MS: case O_GS: store(o->op==O_MS?&g->mem:&gmem,x,y); continue;
+        default: if(FT[o->op-64].a==3) r=fn(o->op-64,o->a); else { double a[2]={x,y}; r=fn(o->op-64,a); } }
+        if(!(fabs(r)<1e30)) r=0; *o->d=r; } }
 int scope_set(const char*const code[4],char*err,int cap){
     if(cap) err[0]=0; Ex*g=ex_new(XN); if(!g) return 0; double*V=g->V;
     for(int k=0;k<4;k++)if(!ex_comp(g,k,code[k],err,cap)){ ex_free(g); return 0; }
