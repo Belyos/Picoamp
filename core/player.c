@@ -1,6 +1,7 @@
 /* Playback engine: AAudio output, gapless queue, EQ, limiter, JNI. MIT. */
 #include "pa.h"
 #include "ui.h"
+#include "avs.h"
 #include <aaudio/AAudio.h>
 #include <android/bitmap.h>
 #include <jni.h>
@@ -95,9 +96,12 @@ J(jint,touch)(JNIEnv*e,jclass c,jint a,jint x,jint y,jint h){ (void)e;(void)c; i
 J(jdouble,val)(JNIEnv*e,jclass c){ (void)e;(void)c; return ui.val; }
 J(void,rect)(JNIEnv*e,jclass c,jint h,jintArray a){ (void)c; int r[4]; ui_plrect(h,r); jint q[4]={r[0],r[1],r[2],r[3]}; (*e)->SetIntArrayRegion(e,a,0,4,q); }
 J(jint,color)(JNIEnv*e,jclass c,jint i){ (void)e;(void)c; return (jint)ui_plcolor(i); }
+static Avs*avs;                                                    /* UI thread only, like everything visual */
+J(jstring,loadavs)(JNIEnv*e,jclass c,jbyteArray a){ (void)c; jsize n=(*e)->GetArrayLength(e,a); uint8_t*b=malloc(n+1); if(!b) return (*e)->NewStringUTF(e,"!"); (*e)->GetByteArrayRegion(e,a,0,n,(jbyte*)b); char r[1500]="",o[400]=""; avs_free(avs); avs=avs_load(b,n,r,sizeof r); free(b); if(!avs) return (*e)->NewStringUTF(e,"!");
+    for(char*l=strtok(r,"\n");l;l=strtok(0,"\n")) if(!strncmp(l,"unsupported: ",13)&&strlen(o)+strlen(l)<sizeof o-4){ if(*o) strcat(o,", "); strcat(o,l+13); } for(char*q=o;*q;q++) if((uint8_t)*q>126||(uint8_t)*q<32) *q='?'; return (*e)->NewStringUTF(e,o); }
 J(jstring,setscope)(JNIEnv*e,jclass c,jobjectArray a){ (void)c; char*b[4]; const char*k[4]; char err[200]; for(int i=0;i<4;i++){ jbyteArray x=(*e)->GetObjectArrayElement(e,a,i); jsize n=x?(*e)->GetArrayLength(e,x):0; b[i]=malloc(n+1); if(b[i]&&n) (*e)->GetByteArrayRegion(e,x,0,n,(jbyte*)b[i]); if(b[i]) b[i][n]=0; k[i]=b[i]?b[i]:""; if(x)(*e)->DeleteLocalRef(e,x); }
-    int ok=scope_set(k,err,sizeof err); for(int i=0;i<4;i++) free(b[i]); if(ok) return 0; for(char*q=err;*q;q++) if((uint8_t)*q>126) *q='?'; return (*e)->NewStringUTF(e,err); }
+    int ok=scope_set(k,err,sizeof err); if(ok&&avs){ avs_free(avs); avs=0; } for(int i=0;i<4;i++) free(b[i]); if(ok) return 0; for(char*q=err;*q;q++) if((uint8_t)*q>126) *q='?'; return (*e)->NewStringUTF(e,err); }
 J(jboolean,scope)(JNIEnv*e,jclass c,jobject bm){ (void)c; static int64_t last; static ScopeIn in; int64_t t=mono(); AndroidBitmapInfo I; void*p; if(AndroidBitmap_getInfo(e,bm,&I)||I.stride!=I.width*4) return 0; if(t-last<12000000) return 0; in.dt=(t-last)/1e9; last=t;
     int64_t a=aud; in.playing=ui.state==1; in.rate=srate; if(in.playing) for(int i=0;i<576;i++){ const float*q=ring[(a-576+i)&(RN-1)]; in.wave[i][0]=q[0]; in.wave[i][1]=q[1]; } else for(int i=0;i<576;i++){ in.wave[i][0]*=.9f; in.wave[i][1]*=.9f; }
     unsigned s=sidx; if(in.playing) for(unsigned k=1;k<120&&k<=s;k++){ Snap*q=snaps+((s-k)&127); if(q->at<=a){ in.nch=q->n; memcpy(in.ch,q->c,q->n*sizeof(ChanInfo)); break; } } if(!in.playing) for(int i=0;i<in.nch;i++) in.ch[i].vol*=.9f;
-    if(AndroidBitmap_lockPixels(e,bm,&p)) return 0; scope_frame(p,(int)I.width,(int)I.height,&in); AndroidBitmap_unlockPixels(e,bm); return 1; }
+    if(AndroidBitmap_lockPixels(e,bm,&p)) return 0; if(avs) avs_frame(avs,p,(int)I.width,(int)I.height,&in); else scope_frame(p,(int)I.width,(int)I.height,&in); AndroidBitmap_unlockPixels(e,bm); return 1; }
