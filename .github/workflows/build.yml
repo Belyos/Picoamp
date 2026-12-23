@@ -28,7 +28,7 @@ jobs:
           gcc $F -o scope_fuzz core/scope.c test/scope_fuzz.c -lm
           ASAN_OPTIONS=detect_leaks=0 ./scope_fuzz 5000
           gcc $F -o render $D test/render.c -lm
-          sudo apt-get install -y -q ffmpeg >/dev/null
+          sudo apt-get update -q >/dev/null; sudo apt-get install -y -q ffmpeg >/dev/null
           ffmpeg -v error -f lavfi -i "sine=440:d=4,aformat=channel_layouts=stereo" -y t.mp3 -y t.flac
           ffmpeg -v error -i t.flac -c:a libvorbis -y t.ogg
           for f in t.mp3 t.flac t.ogg; do ./render $f; done
