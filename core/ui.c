@@ -158,7 +158,7 @@ static int in(int x,int y,int a,int b,int w,int h){ return x>=a&&x<a+w&&y>=b&&y<
 static int hit(int x,int y,int h){                                    /* finger-sized zones around the tiny originals */
     if(y<19){ if(x<60) return EV_MENU; if(x>=257) return EV_CLOSE; if(x>=232) return EV_MIN; return EV_MENU; }
     if(y<116){
-        if(in(x,y,12,84,119,32)){ int k=(x-16)/23; return EV_PREV+(k<0?0:k>4?4:k); } if(in(x,y,131,84,31,32)) return EV_OPEN; if(in(x,y,162,85,48,31)) return EV_SHUF; if(in(x,y,210,85,32,31)) return EV_REP; if(x>=243&&y>=86) return EV_MENU;
+        if(in(x,y,12,84,119,32)){ int k=(x-16)/23; return EV_PREV+(k<0?0:k>4?4:k); } if(in(x,y,131,84,31,32)) return EV_OPEN; if(in(x,y,162,85,48,31)) return EV_SHUF; if(in(x,y,210,85,32,31)) return EV_REP; if(x>=243&&y>=86) return EV_LOGO;
         if(in(x,y,216,53,26,17)) return EV_EQWIN; if(in(x,y,242,53,33,17)) return EV_PLWIN; if(in(x,y,102,53,73,17)) return EV_VOL; if(in(x,y,175,53,41,17)) return EV_BAL; if(in(x,y,8,69,264,15)) return EV_SEEK;
         if(in(x,y,20,19,84,22)) return EV_TIME; if(in(x,y,14,41,90,24)) return EV_VIS; return 0; }
     if(ui.eqwin&&y<232){ y-=116; if(in(x,y,6,12,40,22)) return EV_EQ; if(in(x,y,206,12,69,22)) return EV_PRESET; if(y>=34){ if(x>=12&&x<44) return 100; int k=(x-76)/18; if(x>=76&&k<10) return 101+k; } return 0; }

@@ -1,0 +1,6 @@
+k=65;// Ein Band pro Kanal, Hoehe = Ton, Zittern = Musik
+n=nch*k; fade=0.72;c=floor(i*(n-1)/k+0.001); j=(i*(n-1)-c*k)/(k-1); skip=j<0.001;
+x=j*2-1; e=sin(j*$PI); base=(c+0.5)/nch*2-1; f=2+frac(note(c)/12)*10;
+y=base+sin(j*f*$PI+time*8)*e*vol(c)*2.6/nch+getosc(j,0,0)*trig(c)*0.25*e;
+q=c*2.4; l=0.12+vol(c)*0.6+trig(c)*0.8;
+red=l*(0.5+0.5*sin(q)); green=l*(0.5+0.5*sin(q+2.1)); blue=l*(0.5+0.5*sin(q+4.2)); linesize=1+trig(c)*3;

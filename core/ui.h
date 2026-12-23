@@ -5,7 +5,7 @@
 /* callback takes ownership of data when it returns 1 or 2 (2 = stop) */
 int zip_each(const uint8_t*d,size_t n,int(*cb)(void*,const char*name,uint8_t*data,size_t len),void*u);
 #define UI_W 275
-enum { EV_NONE, EV_PREV, EV_PLAY, EV_PAUSE, EV_STOP, EV_NEXT, EV_OPEN, EV_SHUF, EV_REP, EV_EQWIN, EV_PLWIN, EV_SEEK, EV_VOL, EV_BAL, EV_MENU, EV_EQ, EV_TIME, EV_VIS, EV_MIN, EV_CLOSE, EV_PRESET, EV_ADD };
+enum { EV_NONE, EV_PREV, EV_PLAY, EV_PAUSE, EV_STOP, EV_NEXT, EV_OPEN, EV_SHUF, EV_REP, EV_EQWIN, EV_PLWIN, EV_SEEK, EV_VOL, EV_BAL, EV_MENU, EV_EQ, EV_TIME, EV_VIS, EV_MIN, EV_CLOSE, EV_PRESET, EV_ADD, EV_LOGO };
 typedef struct {
     int state;                      /* 0 stop 1 play 2 pause */
     int64_t pos, len;               /* ms */

@@ -1,0 +1,17 @@
+z=0; seg=60; n=seg*6;// Schienen aus Mathe, die Musik gibt Gas
+z=z+dt*(3+bass*9); fade=0.55; zoom=1.02; g=g*0.9;
+cx=sin(z*0.21)*1.6+sin(z*0.13)*1.1; cy=sin(z*0.17)*1.1+cos(z*0.29)*0.6;
+dxx=(sin((z+1)*0.21)*1.6+sin((z+1)*0.13)*1.1)-cx; dyy=(sin((z+1)*0.17)*1.1+cos((z+1)*0.29)*0.6)-cy;
+roll=dxx*0.9; cr=cos(roll); sr=sin(roll); as=w/h;g=1;p=floor(i*(n-1)+0.5); s=floor(p/6); e=p%6;
+d=ceil(z)-z+(seg-s)*0.5; u=z+d;
+// e: 0,1 linke Schiene, 2,3 rechte, 4,5 Schwelle
+sd=if(e<2,-1,if(e<4,1,if(e==4,-1,1)));
+d2=if(e==1||e==3,d-0.5,d); u=z+d2;
+wx=sin(u*0.21)*1.6+sin(u*0.13)*1.1-cx-dxx*d2; wy=sin(u*0.17)*1.1+cos(u*0.29)*0.6-cy-dyy*d2+0.45;
+wx=wx+sd*0.32; d2=max(d2,0.12);
+px=(wx*cr-wy*sr)/d2; py=(wx*sr+wy*cr)/d2;
+x=px*1.3; y=py*1.3*as+0.15;
+skip=(e==0)||(e==2)||(e==4)||(d2<0.13);
+f=exp(-d2*0.09); q=u*0.35;
+red=f*(0.55+0.45*sin(q)+g*0.4); green=f*(0.35+0.35*sin(q+2)); blue=f*(0.7+0.3*sin(q+4));
+linesize=max(0.7,min(7,1.6/d2+0.6));

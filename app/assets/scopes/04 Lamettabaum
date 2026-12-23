@@ -1,0 +1,6 @@
+n=700;// Oh Tracker-Baum: jeder Kanal hat eine Kugelfarbe
+ax=if(w>h,h/w,1); ay=if(w>h,1,w/h); r=time*0.7; fade=0.7; g=g*0.93; drawmode=1;g=1;c=floor(i*699+0.5)%nch; a=i*$PI*22+r; s=i*0.62*(1+v*0.12);
+zz=sin(a); x=cos(a)*s*ax*(1+zz*0.12); y=(-0.82+i*1.55+zz*s*0.16)*ay;
+k=0.35+0.3*zz; t=trig(c); q=c*2.4;
+red=k*0.1+t*(0.6+0.4*sin(q))+g*0.08; green=k*0.75+t*(0.5+0.5*sin(q+2)); blue=k*0.25+t*(0.5+0.5*sin(q+4));
+linesize=1+t*5;

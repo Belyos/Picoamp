@@ -1,0 +1,10 @@
+k=33;// Jeder Tracker-Kanal ist ein eigener Planet
+n=nch*k; ax=if(w>h,h/w,1); ay=if(w>h,1,w/h);
+fade=0.88; zoom=1.01; rot=0.006;c=floor(i*(n-1)/k+0.001); j=(i*(n-1)-c*k)/(k-1);
+skip=j<0.001;
+a=c/nch*$PI*2+time*0.35; d=0.35+0.38*frac(note(c)/12);
+s=0.02+vol(c)*0.12+trig(c)*0.14;
+x=(cos(a)*d+cos(j*$PI*2)*s)*ax; y=(sin(a)*d+sin(j*$PI*2)*s)*ay;
+q=c*2.4; l=0.25+vol(c)*0.5+trig(c);
+red=l*(0.5+0.5*sin(q)); green=l*(0.5+0.5*sin(q+2.1)); blue=l*(0.5+0.5*sin(q+4.2));
+linesize=1+trig(c)*3;

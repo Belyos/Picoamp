@@ -1,0 +1,4 @@
+n=900; r=0;ax=if(w>h,h/w,1); ay=if(w>h,1,w/h);
+r=r+dt*(0.3+mid*3); g=g*0.9; drawmode=0; fade=0.9; zoom=1.006; rot=-0.01;g=1;arm=floor(i*899+0.5)%3; a=i*9+arm*$PI*2/3+r; s=sqrt(i)*0.95+v*0.12;
+x=cos(a)*s*ax; y=sin(a)*s*ay; m=getspec(i*0.7,0,0);
+l=0.5+m*4; red=l*(0.9-i*0.5)+g*0.4; green=l*(0.5-i*0.2); blue=l*(0.45+i*0.6); linesize=1.2+m*6;

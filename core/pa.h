@@ -3,6 +3,7 @@
 #define PA_H
 #include <stdint.h>
 #include <stddef.h>
+#include "scope.h"
 typedef struct Dec Dec;
 struct Dec {
     int rate, kbps, channels;
@@ -11,6 +12,7 @@ struct Dec {
     int  (*read)(Dec*, float *lr, int n);   /* stereo interleaved, <n only at end */
     void (*seek)(Dec*, int64_t frame);
     void (*close)(Dec*);
+    int  (*chan)(Dec*, ChanInfo *o, int max);  /* tracker channel states, NULL for other formats */
     void *p;
 };
 /* data must stay valid until close */

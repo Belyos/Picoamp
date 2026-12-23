@@ -25,6 +25,9 @@ final class N {
     static native double val();
     static native void rect(int h, int[] r);
     static native int color(int i);
+    /** init, frame, beat, point as UTF-8. Returns null or an error message. */
+    static native String setscope(byte[][] code);
+    static native boolean scope(Bitmap b);
     /** Called from the audio thread when a track has finished. */
     static void ended(boolean hasNext) { P.main.post(() -> P.onEnded(hasNext)); }
 }

@@ -19,7 +19,7 @@ static pthread_mutex_t mx=PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t cv=PT
 static Trk*curt,*nxt; static int playing,stopreq; static int64_t tpos;       /* tpos: decoder position in frames */
 static float vol=.8f,bal,eqg[11]; static int eqon,eqver; static JavaVM*vm; static jclass cls; static jmethodID mEnd;
 #define RN 32768
-static float ring[RN]; static volatile int64_t wr,aud; static volatile int srate=48000;
+static float ring[RN][2]; typedef struct { int64_t at; int n; ChanInfo c[64]; } Snap; static Snap snaps[128]; static volatile unsigned sidx; static volatile int64_t wr,aud; static volatile int srate=48000;
 static int64_t mono(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return t.tv_sec*1000000000LL+t.tv_nsec; }
 
 static void tfree(Trk*t){ if(!t) return; if(t->d) t->d->close(t->d); if(t->map) munmap(t->map,t->n); free(t->own); free(t); }
@@ -41,7 +41,7 @@ static void dsp(float*b,int n,float vl,float vr,float*pl,float*pr){
     if(pre!=1) for(int i=0;i<2*n;i++) b[i]*=pre;
     for(int k=0;k<10;k++){ Bq*q=bq+k; if(!q->on) continue; for(int c=0;c<2;c++){ float x1=q->x1[c],x2=q->x2[c],y1=q->y1[c],y2=q->y2[c]; for(int i=c;i<2*n;i+=2){ float x=b[i],y=q->b0*x+q->b1*x1+q->b2*x2-q->a1*y1-q->a2*y2; x2=x1;x1=x;y2=y1;y1=y; b[i]=y; } if(fabsf(y1)<1e-15f)y1=0; if(fabsf(y2)<1e-15f)y2=0; q->x1[c]=x1;q->x2[c]=x2;q->y1[c]=y1;q->y2[c]=y2; } }
     float p=0; for(int i=0;i<2*n;i++){ float a=fabsf(b[i]); if(a>p)p=a; } float t=p>.98f?.98f/p:1,to=t<lim?t:lim+(t-lim)*.02f; float g=lim,dg=(to-lim)/n,l=*pl,r=*pr,dl=(vl-l)/n,dr=(vr-r)/n; int64_t w=wr;
-    for(int i=0;i<n;i++){ g+=dg;l+=dl;r+=dr; float a=b[2*i]*g,c=b[2*i+1]*g; a=a>1?1:a<-1?-1:a; c=c>1?1:c<-1?-1:c; ring[(w+i)&(RN-1)]=(a+c)*.5f; b[2*i]=a*l; b[2*i+1]=c*r; } lim=to;*pl=vl;*pr=vr;
+    for(int i=0;i<n;i++){ g+=dg;l+=dl;r+=dr; float a=b[2*i]*g,c=b[2*i+1]*g; a=a>1?1:a<-1?-1:a; c=c>1?1:c<-1?-1:c; ring[(w+i)&(RN-1)][0]=a; ring[(w+i)&(RN-1)][1]=c; b[2*i]=a*l; b[2*i+1]=c*r; } lim=to;*pl=vl;*pr=vr;
 }
 /* ---- audio thread ---- */
 static AAudioStream*sopen(int rate){
@@ -56,7 +56,7 @@ static void*loop(void*u){
         while(!playing||!curt){ if(s&&run){ pthread_mutex_unlock(&mx); if(stopreq) AAudioStream_requestStop(s); else AAudioStream_requestPause(s); run=0; pthread_mutex_lock(&mx); continue; }
             if(s){ struct timespec t; clock_gettime(CLOCK_REALTIME,&t); t.tv_sec+=5; if(pthread_cond_timedwait(&cv,&mx,&t)&&(!playing||!curt)){ AAudioStream_close(s); s=0; aud=wr; } } else pthread_cond_wait(&cv,&mx); }
         Trk*c=curt; int rate=c->d->rate; if(mver!=eqver||mrate!=rate) eqset(rate);
-        int n=c->d->read(c->d,buf,rate/100>960?960:rate/100),end=0; tpos+=n; float vv=vol*vol,vl=vv*(bal>0?1-bal:1),vr=vv*(bal<0?1+bal:1);
+        int n=c->d->read(c->d,buf,rate/100>960?960:rate/100),end=0; if(n>0){ Snap*q=snaps+(sidx&127); q->n=c->d->chan?c->d->chan(c->d,q->c,64):0; q->at=wr; __sync_synchronize(); sidx++; } tpos+=n; float vv=vol*vol,vl=vv*(bal>0?1-bal:1),vr=vv*(bal<0?1+bal:1);
         if(n<rate/100&&n<960){ end=1; tfree(curt); curt=nxt; nxt=0; tpos=0; if(!curt) playing=0; }
         pthread_mutex_unlock(&mx);
         if(n>0){
@@ -90,8 +90,14 @@ J(jboolean,skin)(JNIEnv*e,jclass c,jbyteArray a){ (void)c; if(!a) return skin_lo
 J(void,state)(JNIEnv*e,jclass c,jint st,jbyteArray t,jlong len,jint kb,jint hz,jint ch){ (void)c; ui.state=st; ui.len=len; ui.kbps=kb; ui.khz=(hz+500)/1000; if(hz==44100)ui.khz=44; if(hz==22050)ui.khz=22; ui.ch=ch; if(t){ jsize n=(*e)->GetArrayLength(e,t); if(n>398)n=398; (*e)->GetByteArrayRegion(e,t,0,n,(jbyte*)ui.title); ui.title[n]=0; } }
 J(void,prefs)(JNIEnv*e,jclass c,jfloatArray a){ (void)c; float f[20]; (*e)->GetFloatArrayRegion(e,a,0,20,f); ui.vol=f[0];ui.bal=f[1];ui.shuffle=f[2]>0;ui.repeat=f[3]>0;ui.eqwin=f[4]>0;ui.plwin=f[5]>0;ui.eqon=f[6]>0;ui.vis=(int)f[7]%3;ui.remain=f[8]>0; memcpy(ui.eq,f+9,44); vol=ui.vol;bal=ui.bal; eqpush(); }
 J(void,getprefs)(JNIEnv*e,jclass c,jfloatArray a){ (void)c; float f[20]={ui.vol,ui.bal,ui.shuffle,ui.repeat,ui.eqwin,ui.plwin,ui.eqon,ui.vis,ui.remain}; memcpy(f+9,ui.eq,44); (*e)->SetFloatArrayRegion(e,a,0,20,f); }
-J(void,draw)(JNIEnv*e,jclass c,jobject bm,jint h,jfloat scroll,jfloat thumb){ (void)c; ui.pos=posms(); ui.now=mono()/1000000; ui.scroll=scroll; ui.thumb=thumb; int64_t a=aud; if(ui.state==1){ for(int i=0;i<1024;i++) ui.wave[i]=ring[(a-1024+i)&(RN-1)]; } void*p; AndroidBitmapInfo I; if(AndroidBitmap_getInfo(e,bm,&I)||I.width!=UI_W||(int)I.height<h||I.stride!=UI_W*4||AndroidBitmap_lockPixels(e,bm,&p)) return; ui_draw(p,h); AndroidBitmap_unlockPixels(e,bm); }
+J(void,draw)(JNIEnv*e,jclass c,jobject bm,jint h,jfloat scroll,jfloat thumb){ (void)c; ui.pos=posms(); ui.now=mono()/1000000; ui.scroll=scroll; ui.thumb=thumb; int64_t a=aud; if(ui.state==1){ for(int i=0;i<1024;i++) { const float*q=ring[(a-1024+i)&(RN-1)]; ui.wave[i]=(q[0]+q[1])*.5f; } } void*p; AndroidBitmapInfo I; if(AndroidBitmap_getInfo(e,bm,&I)||I.width!=UI_W||(int)I.height<h||I.stride!=UI_W*4||AndroidBitmap_lockPixels(e,bm,&p)) return; ui_draw(p,h); AndroidBitmap_unlockPixels(e,bm); }
 J(jint,touch)(JNIEnv*e,jclass c,jint a,jint x,jint y,jint h){ (void)e;(void)c; int r=ui_touch(a,x,y,h); if(r==EV_VOL||r==EV_BAL){vol=ui.vol;bal=ui.bal;} if(r==EV_EQ) eqpush(); return r; }
 J(jdouble,val)(JNIEnv*e,jclass c){ (void)e;(void)c; return ui.val; }
 J(void,rect)(JNIEnv*e,jclass c,jint h,jintArray a){ (void)c; int r[4]; ui_plrect(h,r); jint q[4]={r[0],r[1],r[2],r[3]}; (*e)->SetIntArrayRegion(e,a,0,4,q); }
 J(jint,color)(JNIEnv*e,jclass c,jint i){ (void)e;(void)c; return (jint)ui_plcolor(i); }
+J(jstring,setscope)(JNIEnv*e,jclass c,jobjectArray a){ (void)c; char*b[4]; const char*k[4]; char err[200]; for(int i=0;i<4;i++){ jbyteArray x=(*e)->GetObjectArrayElement(e,a,i); jsize n=x?(*e)->GetArrayLength(e,x):0; b[i]=malloc(n+1); if(b[i]&&n) (*e)->GetByteArrayRegion(e,x,0,n,(jbyte*)b[i]); if(b[i]) b[i][n]=0; k[i]=b[i]?b[i]:""; if(x)(*e)->DeleteLocalRef(e,x); }
+    int ok=scope_set(k,err,sizeof err); for(int i=0;i<4;i++) free(b[i]); if(ok) return 0; for(char*q=err;*q;q++) if((uint8_t)*q>126) *q='?'; return (*e)->NewStringUTF(e,err); }
+J(jboolean,scope)(JNIEnv*e,jclass c,jobject bm){ (void)c; static int64_t last; static ScopeIn in; int64_t t=mono(); AndroidBitmapInfo I; void*p; if(AndroidBitmap_getInfo(e,bm,&I)||I.stride!=I.width*4) return 0; if(t-last<12000000) return 0; in.dt=(t-last)/1e9; last=t;
+    int64_t a=aud; in.playing=ui.state==1; in.rate=srate; if(in.playing) for(int i=0;i<576;i++){ const float*q=ring[(a-576+i)&(RN-1)]; in.wave[i][0]=q[0]; in.wave[i][1]=q[1]; } else for(int i=0;i<576;i++){ in.wave[i][0]*=.9f; in.wave[i][1]*=.9f; }
+    unsigned s=sidx; if(in.playing) for(unsigned k=1;k<120&&k<=s;k++){ Snap*q=snaps+((s-k)&127); if(q->at<=a){ in.nch=q->n; memcpy(in.ch,q->c,q->n*sizeof(ChanInfo)); break; } } if(!in.playing) for(int i=0;i<in.nch;i++) in.ch[i].vol*=.9f;
+    if(AndroidBitmap_lockPixels(e,bm,&p)) return 0; scope_frame(p,(int)I.width,(int)I.height,&in); AndroidBitmap_unlockPixels(e,bm); return 1; }

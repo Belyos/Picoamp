@@ -7,8 +7,12 @@ import android.graphics.*;
 import android.net.Uri;
 import android.os.*;
 import android.view.*;
+import android.widget.Button;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.OverScroller;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import android.widget.Toast;
 import java.io.*;
 import java.net.HttpURLConnection;
@@ -20,13 +24,13 @@ import java.util.regex.Pattern;
 
 public final class Main extends Activity {
     static final int FILES = 1, TREE = 2, SKIN = 3, W = 275, MAXSKIN = 16 << 20; static final String MUSEUM = "https://skins.webamp.org/";
-    static final int PREV = 1, PLAY = 2, PAUSE = 3, STOP = 4, NEXT = 5, OPEN = 6, SHUF = 7, REP = 8, PLWIN = 10, SEEK = 11, MENU = 14, MIN = 18, CLOSE = 19, PRESET = 20, ADD = 21;
-    private static boolean skinned; private V v;
+    static final int PREV = 1, PLAY = 2, PAUSE = 3, STOP = 4, NEXT = 5, OPEN = 6, SHUF = 7, REP = 8, PLWIN = 10, SEEK = 11, MENU = 14, MIN = 18, CLOSE = 19, PRESET = 20, ADD = 21, LOGO = 22;
+    private static boolean skinned; private V v; private LinearLayout root, ed; private boolean scopeOn, full; private String scopeName = ""; private String[] code = {"", "", "", ""}; private Object backCb;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); P.init(this);
         if (!skinned) { skinned = true; String s = P.sp().getString("skin", ""); if (s.isEmpty() || !use(new File(dir(), s))) N.skin(null); }
-        P.push(); v = new V(this); setContentView(v); getWindow().getDecorView().setBackgroundColor(Color.BLACK); if (b == null) handle(getIntent());
+        P.push(); v = new V(this); root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.addView(v, new LinearLayout.LayoutParams(-1, 0, 1)); setContentView(root); insets(); scopeOn = P.sp().getBoolean("scopeOn", false); pickScope(P.sp().getString("scope", "03 Achterbahn"), false); getWindow().getDecorView().setBackgroundColor(Color.BLACK); if (b == null) handle(getIntent());
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); handle(i); }
     @Override protected void onStart() { super.onStart(); P.ui = v::refresh; v.reveal(); v.refresh(); }
@@ -79,6 +83,46 @@ public final class Main extends Activity {
         d.show(); d.getListView().setOnItemLongClickListener((a, x, w, id) -> { if (w < 3) return false; new File(dir(), fs[w - 3]).delete(); toast(getString(R.string.deleted) + " " + fs[w - 3]); d.dismiss(); return true; });
     }
 
+    /* ---- superscope ---- */
+    private File sdir() { File f = new File(getFilesDir(), "scopes"); f.mkdirs(); return f; }
+    private ArrayList<String> scopeList() { ArrayList<String> l = new ArrayList<>(); try { l.addAll(Arrays.asList(getAssets().list("scopes"))); } catch (IOException e) { } Collections.sort(l); String[] f = sdir().list(); if (f != null) { Arrays.sort(f, String.CASE_INSENSITIVE_ORDER); for (String x : f) if (!l.contains(x)) l.add(x); } return l; }
+    private static byte[][] enc(String[] c) { byte[][] b = new byte[4][]; for (int i = 0; i < 4; i++) b[i] = c[i].getBytes(java.nio.charset.StandardCharsets.UTF_8); return b; }
+    private void pickScope(String n, boolean show) {
+        byte[] b = null; File f = new File(sdir(), n); try { if (f.isFile()) b = Files.readAllBytes(f.toPath()); else try (InputStream in = getAssets().open("scopes/" + n)) { b = slurp(in); } } catch (IOException e) { }
+        if (b == null) { if (!show) return; toast(n); return; } String[] c = new String(b, java.nio.charset.StandardCharsets.UTF_8).split("\u0001", -1); code = new String[]{"", "", "", ""}; System.arraycopy(c, 0, code, 0, Math.min(4, c.length)); scopeName = n; String er = N.setscope(enc(code)); if (er != null) toast(er); P.sp().edit().putString("scope", n).apply(); if (show) v.hint();
+    }
+    private void stepScope(int d) { ArrayList<String> l = scopeList(); if (l.isEmpty()) return; int i = l.indexOf(scopeName); pickScope(l.get(((i < 0 ? 0 : i + d) + l.size()) % l.size()), true); }
+    private void setScope(boolean on) { scopeOn = on; P.sp().edit().putBoolean("scopeOn", on).apply(); if (on) { N.getprefs(P.prefs); if (P.prefs[5] <= 0) { P.prefs[5] = 1; N.prefs(P.prefs); } v.hint(); } v.refresh(); }
+    private void toggleScope() { setScope(!scopeOn); }
+    private void scopes() {
+        ArrayList<String> l = scopeList(); l.add(0, getString(R.string.newscope)); AlertDialog d = dlg().setTitle("Superscope").setItems(l.toArray(new String[0]), (x, w) -> { if (!scopeOn) setScope(true); if (w == 0) { code = new String[]{"n=200;", "", "", "x=i*2-1; y=v;"}; N.setscope(enc(code)); scopeName = getString(R.string.newscope); edit(); } else pickScope(l.get(w), true); }).create();
+        d.show(); d.getListView().setOnItemLongClickListener((a, x, w, id) -> { File f = new File(sdir(), l.get(w)); if (w == 0 || !f.isFile()) return false; f.delete(); toast(getString(R.string.deleted) + " " + l.get(w)); d.dismiss(); return true; });
+    }
+    @SuppressWarnings("deprecation") private void full(boolean on) {
+        full = on; View d = getWindow().getDecorView(); d.setSystemUiVisibility(on && ed == null ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE : 0); v.setKeepScreenOn(on);
+        if (Build.VERSION.SDK_INT >= 33) { if (on && backCb == null) { android.window.OnBackInvokedCallback cb = this::back; backCb = cb; getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, cb); } else if (!on && backCb != null) { getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCb); backCb = null; } }
+        root.requestApplyInsets(); v.refresh();
+    }
+    private void back() { if (ed != null) closeEditor(); else if (full) full(false); }
+    @SuppressWarnings("deprecation") @Override public void onBackPressed() { if (full) back(); else super.onBackPressed(); }
+    private boolean fullBefore;
+    private void edit() {
+        fullBefore = full; Context c = new ContextThemeWrapper(this, android.R.style.Theme_Material); float dp = getResources().getDisplayMetrics().density; int pad = (int) (8 * dp); ed = new LinearLayout(c); ed.setOrientation(LinearLayout.VERTICAL); ed.setBackgroundColor(0xFF14121E);
+        LinearLayout bar = new LinearLayout(c); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setPadding(pad, 0, pad, 0); TextView er = new TextView(c); er.setTypeface(Typeface.MONOSPACE); er.setTextSize(12); er.setMaxLines(2); bar.addView(er, new LinearLayout.LayoutParams(0, -2, 1));
+        Button sv = new Button(c, null, android.R.attr.borderlessButtonStyle), cl = new Button(c, null, android.R.attr.borderlessButtonStyle); sv.setText(R.string.save); cl.setText(R.string.close); bar.addView(sv); bar.addView(cl); ed.addView(bar);
+        ScrollView sc = new ScrollView(c); LinearLayout l = new LinearLayout(c); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(pad, 0, pad, pad); sc.addView(l); ed.addView(sc, new LinearLayout.LayoutParams(-1, 0, 1));
+        String[] nm = {"INIT", "FRAME", "BEAT", "POINT"}; EditText[] t = new EditText[4]; Runnable go = () -> { String[] n = new String[4]; for (int i = 0; i < 4; i++) n[i] = t[i].getText().toString(); String e = N.setscope(enc(n)); if (e == null) code = n; er.setText(e == null ? "\u2713 " + scopeName : e); er.setTextColor(e == null ? 0xFF6EFFBE : 0xFFFF7A9A); };
+        for (int i : new int[]{3, 1, 2, 0}) { TextView h = new TextView(c); h.setText(nm[i]); h.setTextColor(0xFFFFC454); h.setTextSize(11); h.setTypeface(Typeface.MONOSPACE, Typeface.BOLD); h.setPadding(0, pad, 0, 0); l.addView(h); EditText x = t[i] = new EditText(c); x.setTypeface(Typeface.MONOSPACE); x.setTextSize(13); x.setText(code[i]); x.setHorizontallyScrolling(false); x.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD); x.setTypeface(Typeface.MONOSPACE); l.addView(x);
+            x.addTextChangedListener(new android.text.TextWatcher() { @Override public void beforeTextChanged(CharSequence s, int a, int b, int d) { } @Override public void onTextChanged(CharSequence s, int a, int b, int d) { } @Override public void afterTextChanged(android.text.Editable s) { v.removeCallbacks(go); v.postDelayed(go, 250); } }); }
+        er.setText("\u2713 " + scopeName); er.setTextColor(0xFF6EFFBE); cl.setOnClickListener(x -> closeEditor());
+        sv.setOnClickListener(x -> { EditText n = new EditText(new ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)); n.setSingleLine(); n.setText(scopeName.replaceAll("^\\d\\d ", "")); n.selectAll(); dlg().setTitle(R.string.save).setView(n).setPositiveButton(android.R.string.ok, (d, w) -> { go.run(); String s = n.getText().toString().trim().replaceAll("[^\\p{L}\\p{N} _-]", "_"); if (s.isEmpty()) return; if (s.length() > 60) s = s.substring(0, 60); try { Files.write(new File(sdir(), s).toPath(), String.join("\u0001", code).getBytes(java.nio.charset.StandardCharsets.UTF_8)); scopeName = s; P.sp().edit().putString("scope", s).apply(); er.setText("\u2713 " + s); } catch (IOException e) { toast(e.toString()); } }).setNegativeButton(android.R.string.cancel, null).show(); });
+        root.addView(ed, new LinearLayout.LayoutParams(-1, 0, 1.3f)); full(true);
+    }
+    private void closeEditor() { getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0); root.removeView(ed); ed = null; full(fullBefore); }
+    @SuppressWarnings("deprecation") private void insets() {
+        root.setOnApplyWindowInsetsListener((x, i) -> { int t = i.getSystemWindowInsetTop(), b = i.getSystemWindowInsetBottom(); if (i.getDisplayCutout() != null) t = Math.max(t, i.getDisplayCutout().getSafeInsetTop()); root.setPadding(0, 0, 0, ed != null ? b : 0); if (!full) { v.top = t; v.bot = b; v.size(v.getWidth(), v.getHeight()); } return i; });
+    }
+
     /* ---- menus ---- */
     private void pick(int what) {
         Intent i = what == TREE ? new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE) : new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, what == FILES);
@@ -86,7 +130,7 @@ public final class Main extends Activity {
         try { startActivityForResult(i, what); } catch (ActivityNotFoundException e) { toast(e.getMessage()); }
     }
     private void add() { dlg().setItems(new String[]{getString(R.string.files), getString(R.string.folder)}, (d, w) -> pick(w == 0 ? FILES : TREE)).show(); }
-    private void menu() { dlg().setTitle("Picoamp").setItems(new String[]{getString(R.string.files), getString(R.string.folder), "Skins", getString(R.string.clear), getString(R.string.about)}, (d, w) -> { if (w == 0) pick(FILES); else if (w == 1) pick(TREE); else if (w == 2) skins(); else if (w == 3) P.clear(); else dlg().setTitle("Picoamp " + ver()).setMessage(R.string.abouttext).setPositiveButton(android.R.string.ok, null).show(); }).show(); }
+    private void menu() { dlg().setTitle("Picoamp").setItems(new String[]{getString(R.string.files), getString(R.string.folder), "Skins", "Superscope", getString(R.string.clear), getString(R.string.about)}, (d, w) -> { if (w == 0) pick(FILES); else if (w == 1) pick(TREE); else if (w == 2) skins(); else if (w == 3) scopes(); else if (w == 4) P.clear(); else dlg().setTitle("Picoamp " + ver()).setMessage(R.string.abouttext).setPositiveButton(android.R.string.ok, null).show(); }).show(); }
     private String ver() { try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; } }
     private static final String[] PN = {"Flat", "Bass", "Rock", "Pop", "Techno", "Voice", "Treble"}; private static final float[][] PV = {{0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {8, 7, 5, 2, 0, 0, 0, 0, 0, 0}, {5, 3, -2, -4, -1, 2, 5, 6, 6, 6}, {-1, 2, 4, 5, 3, 0, -1, -1, -1, -1}, {5, 4, 0, -3, -3, 0, 5, 6, 6, 5}, {-6, -3, 1, 4, 5, 4, 2, 0, -2, -4}, {0, 0, 0, 0, 0, 2, 4, 6, 7, 8}};
     private void presets() { dlg().setItems(PN, (d, w) -> { N.getprefs(P.prefs); float mx = 0; for (int i = 0; i < 10; i++) { P.prefs[10 + i] = PV[w][i]; mx = Math.max(mx, PV[w][i]); } P.prefs[9] = -mx / 2; P.prefs[6] = 1; N.prefs(P.prefs); P.save(); v.refresh(); }).show(); }
@@ -98,7 +142,7 @@ public final class Main extends Activity {
         for (Uri x : u) try { cr.takePersistableUriPermission(x, fl); } catch (SecurityException e) { } P.addUris(u, true);
     }
     void event(int e) {
-        switch (e) { case PREV: P.step(-1); break; case PLAY: P.resume(); break; case PAUSE: P.playPause(); break; case STOP: P.stop(); break; case NEXT: P.step(1); break; case OPEN: case ADD: add(); break; case SHUF: case REP: P.save(); P.prepare(); break; case SEEK: P.seek(N.val()); break; case MENU: menu(); break; case MIN: moveTaskToBack(true); break; case CLOSE: P.stop(); finishAndRemoveTask(); break; case PRESET: presets(); break; }
+        switch (e) { case PREV: P.step(-1); break; case PLAY: P.resume(); break; case PAUSE: P.playPause(); break; case STOP: P.stop(); break; case NEXT: P.step(1); break; case OPEN: case ADD: add(); break; case SHUF: case REP: P.save(); P.prepare(); break; case SEEK: P.seek(N.val()); break; case MENU: menu(); break; case MIN: moveTaskToBack(true); break; case CLOSE: P.stop(); finishAndRemoveTask(); break; case PRESET: presets(); break; case LOGO: toggleScope(); break; }
     }
 
     /** Draws the 275 px wide skin scaled up, with crisp playlist text on top. */
@@ -106,17 +150,31 @@ public final class Main extends Activity {
         Bitmap bm; int H = 420, ox, oy, top, bot; float S = 1; final int[] r = new int[4]; final Paint p = new Paint(), t = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG); final Rect dst = new Rect(); final RectF rc = new RectF();
         float sc, rowH, dy, lx, ly; boolean inList, moved; final OverScroller fl; VelocityTracker vt; final int slop; final Runnable longp = this::hold;
         V(Context c) { super(c); fl = new OverScroller(c); slop = ViewConfiguration.get(c).getScaledTouchSlop(); setHapticFeedbackEnabled(true); setContentDescription("Picoamp");
-            setOnApplyWindowInsetsListener((x, i) -> { top = i.getSystemWindowInsetTop(); bot = i.getSystemWindowInsetBottom(); if (Build.VERSION.SDK_INT >= 28 && i.getDisplayCutout() != null) top = Math.max(top, i.getDisplayCutout().getSafeInsetTop()); size(getWidth(), getHeight()); return i; }); }
+            gd = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
+                @Override public boolean onDown(MotionEvent e) { return true; }
+                @Override public boolean onDoubleTap(MotionEvent e) { if (ed == null) full(!full); return true; }
+                @Override public boolean onSingleTapConfirmed(MotionEvent e) { hint(); return true; }
+                @Override public void onLongPress(MotionEvent e) { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); if (ed == null) edit(); }
+                @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) { if (ed != null || Math.abs(vx) < Math.abs(vy)) return false; stepScope(vx < 0 ? 1 : -1); return true; } }); }
+        final GestureDetector gd; Bitmap sb; long hintAt = -9999; boolean inScope;
+        void hint() { hintAt = SystemClock.uptimeMillis(); refresh(); }
+        void drawScope(Canvas c, int x0, int y0, int x1, int y1) {
+            int w = x1 - x0, h = y1 - y0; if (w < 20 || h < 20) return; float q = Math.min(1, Math.min(540f / w, 1100f / h)); int bw = Math.max(16, Math.round(w * q)), bh = Math.max(16, Math.round(h * q)); if (sb == null || sb.getWidth() != bw || sb.getHeight() != bh) sb = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+            N.scope(sb); dst.set(x0, y0, x1, y1); p.setFilterBitmap(true); c.drawBitmap(sb, null, dst, p); long age = SystemClock.uptimeMillis() - hintAt;
+            if (age < 3500) { int al = age < 2800 ? 255 : (int) (255 * (3500 - age) / 700); t.setTextAlign(Paint.Align.CENTER); t.setColor(Color.WHITE); t.setAlpha(al); t.setShadowLayer(6, 0, 0, Color.BLACK); float ts = t.getTextSize(), cx = (x0 + x1) / 2f, cy = y1 - ts * 2.6f; c.drawText(scopeName, cx, cy, t); t.setTextSize(ts * .72f); t.setAlpha(al * 3 / 4); c.drawText(getString(R.string.scopehint), cx, cy + ts * 1.3f, t); t.setTextSize(ts); t.clearShadowLayer(); t.setAlpha(255); t.setTextAlign(Paint.Align.LEFT); }
+            if (P.ui != null) postInvalidateOnAnimation();
+        }
         @Override protected void onSizeChanged(int w, int h, int a, int b) { size(w, h); }
-        void size(int w, int h) { h -= top + bot; if (w <= 0 || h <= 0) return; S = Math.min(w / (float) W, h / 380f); H = (int) (h / S); ox = (int) ((w - W * S) / 2); oy = top; if (bm == null || bm.getHeight() != H) bm = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888); rowH = Math.max(15 * S, 34 * getResources().getDisplayMetrics().density); t.setTextSize(rowH * .46f); reveal(); refresh(); }
+        void size(int w, int h) { if (full) return; h -= top + bot; if (w <= 0 || h <= 0) return; S = Math.min(w / (float) W, h / 380f); H = (int) (h / S); ox = (int) ((w - W * S) / 2); oy = top; if (bm == null || bm.getHeight() != H) bm = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888); rowH = Math.max(15 * S, 34 * getResources().getDisplayMetrics().density); t.setTextSize(rowH * .46f); reveal(); refresh(); }
         void refresh() { postInvalidateOnAnimation(); }
         float max() { return Math.max(0, P.list.size() * rowH - (r[3] - r[1]) * S); }
         void reveal() { if (rowH <= 0 || bm == null) return; N.rect(H, r); float y = P.cur * rowH, h = (r[3] - r[1]) * S; if (P.cur >= 0 && (y < sc || y + rowH > sc + h)) sc = y - h / 3; sc = Math.max(0, Math.min(sc, max())); }
         int seen = -2;
         @Override protected void onDraw(Canvas c) {
+            if (full) { drawScope(c, 0, 0, getWidth(), getHeight()); return; }
             if (bm == null) return; N.rect(H, r); if (seen != P.cur) { seen = P.cur; if (!inList) reveal(); } if (fl.computeScrollOffset()) { sc = fl.getCurrY(); postInvalidateOnAnimation(); } float mx = max(); sc = Math.max(0, Math.min(sc, mx));
             N.draw(bm, H, mx > 0 ? sc / mx : 0, mx > 0 ? .5f : 1); dst.set(ox, oy, ox + Math.round(W * S), oy + Math.round(H * S)); p.setFilterBitmap(false); c.drawBitmap(bm, null, dst, p);
-            if (r[3] > r[1]) list(c);
+            if (r[3] > r[1]) { if (scopeOn) drawScope(c, ox + Math.round(r[0] * S), oy + Math.round(r[1] * S), ox + Math.round(r[2] * S), oy + Math.round(r[3] * S)); else list(c); }
             if (P.state == 1 && P.ui != null) postInvalidateOnAnimation(); else if (P.state == 2 && P.ui != null) postInvalidateDelayed(250);
         }
         void list(Canvas c) {
@@ -130,7 +188,9 @@ public final class Main extends Activity {
         void hold() { int i = row(ly); if (i < 0 || moved) return; moved = true; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); P.Item it = P.list.get(i); dlg().setTitle(it.label()).setMessage(it.name).setPositiveButton(R.string.remove, (d, w) -> { int k = P.list.indexOf(it); if (k >= 0) P.remove(k); }).setNegativeButton(android.R.string.cancel, null).show(); }
         @Override public boolean onTouchEvent(MotionEvent e) {
             int a = e.getActionMasked(), x = (int) Math.floor((e.getX() - ox) / S), y = (int) Math.floor((e.getY() - oy) / S);
-            if (a == MotionEvent.ACTION_DOWN) { inList = y >= r[1] && y < r[3] && r[3] > r[1]; moved = !fl.isFinished(); fl.abortAnimation(); lx = e.getX(); ly = dy = e.getY(); if (inList) { vt = VelocityTracker.obtain(); postDelayed(longp, ViewConfiguration.getLongPressTimeout()); } }
+            if (a == MotionEvent.ACTION_DOWN) inScope = full || scopeOn && y >= r[1] && y < r[3] && r[3] > r[1] && x >= r[0] && x < r[2];
+            if (inScope) return gd.onTouchEvent(e);
+            if (a == MotionEvent.ACTION_DOWN) { inList = !scopeOn && y >= r[1] && y < r[3] && r[3] > r[1]; moved = !fl.isFinished(); fl.abortAnimation(); lx = e.getX(); ly = dy = e.getY(); if (inList) { vt = VelocityTracker.obtain(); postDelayed(longp, ViewConfiguration.getLongPressTimeout()); } }
             if (inList) { if (vt != null) vt.addMovement(e);
                 if (a == MotionEvent.ACTION_MOVE) { if (!moved && Math.abs(e.getY() - dy) > slop) { moved = true; removeCallbacks(longp); ly = e.getY(); } if (moved) { if (x >= 245 && lx > ox + 245 * S) sc = (y - r[1]) / (float) Math.max(1, r[3] - r[1]) * max(); else sc += ly - e.getY(); ly = e.getY(); } }
                 else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) { removeCallbacks(longp); if (a == MotionEvent.ACTION_UP) { if (!moved) { int i = row(e.getY()); if (i >= 0) P.play(i, 0); else if (P.list.isEmpty()) add(); } else if (vt != null) { vt.computeCurrentVelocity(1000); fl.fling(0, (int) sc, 0, (int) -vt.getYVelocity(), 0, 0, 0, (int) max()); } } if (vt != null) { vt.recycle(); vt = null; } inList = false; }

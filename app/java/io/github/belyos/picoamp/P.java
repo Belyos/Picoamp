@@ -54,7 +54,7 @@ final class P {
     static void changed() { if (ui != null) ui.run(); Svc.refresh(); }
 
     /* ---- library ---- */
-    static boolean plays(String n) { n = n.toLowerCase(Locale.ROOT); return n.matches("(mod|s3m|xm|it)\\..+|.+\\.(mp3|it|xm|s3m|mod|wav|itz|xmz|s3z|mdz)"); }
+    static boolean plays(String n) { n = n.toLowerCase(Locale.ROOT); return n.matches("(mod|s3m|xm|it)\\..+|.+\\.(mp3|it|xm|s3m|mod|wav|umx|itz|xmz|s3z|mdz)"); }
     static String nameOf(Uri u) {
         try (Cursor c = app.getContentResolver().query(u, new String[]{"_display_name"}, null, null, null)) { if (c != null && c.moveToFirst() && c.getString(0) != null) return c.getString(0); } catch (RuntimeException e) { }
         String s = u.getLastPathSegment(); return s == null ? "?" : s.substring(s.lastIndexOf('/') + 1);

@@ -1,0 +1,5 @@
+n=0;// Jede Note tropft an ihrer Tonhoehe
+n=nch*2; fade=0.985; dy=0.012; c=floor(i*(n-1)/2+0.001); e=floor(i*(n-1)+0.5)%2; skip=e==0;
+p=(note(c)-24)/72*2-1; s=0.015+vol(c)*0.03;
+x=p+if(e,s,-s); y=-0.82; q=c*2.4; l=vol(c)*0.7+trig(c)*0.6; l=if(l<0.05,0,l);
+red=l*(0.6+0.4*sin(q)); green=l*(0.6+0.4*sin(q+2.1)); blue=l*(0.6+0.4*sin(q+4.2)); linesize=2+trig(c)*6;
