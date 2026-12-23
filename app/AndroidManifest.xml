@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.belyos.picoamp" android:versionCode="2" android:versionName="0.2">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.belyos.picoamp" android:versionCode="3" android:versionName="0.3">
 <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36"/>
 <uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.WAKE_LOCK"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
 <application android:label="Picoamp" android:icon="@mipmap/ic" android:theme="@style/T" android:allowBackup="false" android:extractNativeLibs="false" android:usesCleartextTraffic="false" android:enableOnBackInvokedCallback="true">

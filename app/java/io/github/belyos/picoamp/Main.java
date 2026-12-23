@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
 public final class Main extends Activity {
     static final int FILES = 1, TREE = 2, SKIN = 3, W = 275, MAXSKIN = 16 << 20; static final String MUSEUM = "https://skins.webamp.org/";
     static final int PREV = 1, PLAY = 2, PAUSE = 3, STOP = 4, NEXT = 5, OPEN = 6, SHUF = 7, REP = 8, PLWIN = 10, SEEK = 11, MENU = 14, MIN = 18, CLOSE = 19, PRESET = 20, ADD = 21, LOGO = 22;
-    private static boolean skinned; private V v; private LinearLayout root, ed; private boolean scopeOn, full; private String scopeName = ""; private String[] code = {"", "", "", ""}; private Object backCb;
+    private static boolean skinned; private V v; private final Arch arch = new Arch(this); private LinearLayout root, ed; private boolean scopeOn, full; private String scopeName = ""; private String[] code = {"", "", "", ""}; private Object backCb;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); P.init(this);
@@ -39,7 +39,7 @@ public final class Main extends Activity {
     private void handle(Intent i) {
         if (i == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return; String a = i.getAction();
         if (Intent.ACTION_VIEW.equals(a) && i.getData() != null) P.addUris(Collections.singletonList(i.getData()), true);
-        else if (Intent.ACTION_SEND.equals(a)) { Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM); String t = i.getStringExtra(Intent.EXTRA_TEXT); if (u != null) P.addUris(Collections.singletonList(u), true); else if (t != null) ask(t); }
+        else if (Intent.ACTION_SEND.equals(a)) { Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM); String t = i.getStringExtra(Intent.EXTRA_TEXT); if (u != null) P.addUris(Collections.singletonList(u), true); else if (Arch.id(t) != null) arch.link(t); else if (t != null) ask(t); }
         i.setAction(Intent.ACTION_MAIN);
     }
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
@@ -52,7 +52,8 @@ public final class Main extends Activity {
         name = name.replaceAll("[^\\p{L}\\p{N} ._()-]", "_"); if (name.length() > 80) name = name.substring(name.length() - 80); if (name.startsWith(".")) name = "_" + name;
         try { Files.write(new File(dir(), name).toPath(), z); P.sp().edit().putString("skin", name).apply(); } catch (IOException e) { toast(e.toString()); } v.refresh();
     }
-    private static byte[] slurp(InputStream in) throws IOException { ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) { o.write(b, 0, n); if (o.size() > MAXSKIN) throw new IOException("> 16 MB"); } return o.toByteArray(); }
+    private static byte[] slurp(InputStream in) throws IOException { return slurp(in, MAXSKIN); }
+    static byte[] slurp(InputStream in, int max) throws IOException { ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) { o.write(b, 0, n); if (o.size() > max) throw new IOException("> " + (max >> 20) + " MB"); } return o.toByteArray(); }
     /** Museum page links carry the skin's MD5; anything else must be a direct https link. */
     static String resolve(String text) {
         Matcher m = Pattern.compile("https?://\\S+").matcher(text); if (!m.find()) return null; String u = m.group();
@@ -61,7 +62,7 @@ public final class Main extends Activity {
         return u.startsWith("https://") ? u : null;
     }
     private void fetch(String text) {
-        String u = resolve(text); if (u == null) { toast(getString(R.string.badlink)); return; } toast(getString(R.string.loading));
+        if (Arch.id(text) != null) { arch.link(text); return; } String u = resolve(text); if (u == null) { toast(getString(R.string.badlink)); return; } toast(getString(R.string.loading));
         P.meta.execute(() -> { try {
             HttpURLConnection c = null; IOException bad = null;
             for (String x : new String[]{u, u.replace("//cdn.webampskins", "//r2.webampskins")}) { if (c != null && x.equals(u)) break; try { c = (HttpURLConnection) new URL(x).openConnection(); c.setConnectTimeout(15000); c.setReadTimeout(20000); c.setRequestProperty("User-Agent", "Picoamp"); int rc = c.getResponseCode(); if (rc != 200) throw new IOException("HTTP " + rc); bad = null; break; } catch (IOException e) { bad = e; } }
@@ -129,8 +130,8 @@ public final class Main extends Activity {
         if (what != SKIN) i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Music"));
         try { startActivityForResult(i, what); } catch (ActivityNotFoundException e) { toast(e.getMessage()); }
     }
-    private void add() { dlg().setItems(new String[]{getString(R.string.files), getString(R.string.folder)}, (d, w) -> pick(w == 0 ? FILES : TREE)).show(); }
-    private void menu() { dlg().setTitle("Picoamp").setItems(new String[]{getString(R.string.files), getString(R.string.folder), "Skins", "Superscope", getString(R.string.clear), getString(R.string.about)}, (d, w) -> { if (w == 0) pick(FILES); else if (w == 1) pick(TREE); else if (w == 2) skins(); else if (w == 3) scopes(); else if (w == 4) P.clear(); else dlg().setTitle("Picoamp " + ver()).setMessage(R.string.abouttext).setPositiveButton(android.R.string.ok, null).show(); }).show(); }
+    private void add() { dlg().setItems(new String[]{getString(R.string.files), getString(R.string.folder), "ModArchive"}, (d, w) -> { if (w == 2) arch.open(); else pick(w == 0 ? FILES : TREE); }).show(); }
+    private void menu() { dlg().setTitle("Picoamp").setItems(new String[]{getString(R.string.files), getString(R.string.folder), "ModArchive", "Skins", "Superscope", getString(R.string.clear), getString(R.string.about)}, (d, w) -> { if (w == 0) pick(FILES); else if (w == 1) pick(TREE); else if (w == 2) arch.open(); else if (w == 3) skins(); else if (w == 4) scopes(); else if (w == 5) P.clear(); else dlg().setTitle("Picoamp " + ver()).setMessage(R.string.abouttext).setPositiveButton(android.R.string.ok, null).show(); }).show(); }
     private String ver() { try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; } }
     private static final String[] PN = {"Flat", "Bass", "Rock", "Pop", "Techno", "Voice", "Treble"}; private static final float[][] PV = {{0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {8, 7, 5, 2, 0, 0, 0, 0, 0, 0}, {5, 3, -2, -4, -1, 2, 5, 6, 6, 6}, {-1, 2, 4, 5, 3, 0, -1, -1, -1, -1}, {5, 4, 0, -3, -3, 0, 5, 6, 6, 5}, {-6, -3, 1, 4, 5, 4, 2, 0, -2, -4}, {0, 0, 0, 0, 0, 2, 4, 6, 7, 8}};
     private void presets() { dlg().setItems(PN, (d, w) -> { N.getprefs(P.prefs); float mx = 0; for (int i = 0; i < 10; i++) { P.prefs[10 + i] = PV[w][i]; mx = Math.max(mx, PV[w][i]); } P.prefs[9] = -mx / 2; P.prefs[6] = 1; N.prefs(P.prefs); P.save(); v.refresh(); }).show(); }
