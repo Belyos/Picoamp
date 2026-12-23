@@ -1,0 +1,97 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+env:
+  NDK: 29.0.14206865
+  PLATFORM: android-36
+  TOOLS: 36.0.0
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compile with warnings and fuzz under sanitizers
+        run: |
+          F="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -Wall -Wextra -Wno-misleading-indentation"
+          D=$(ls core/*.c | grep -vE '/(player|ui|zip)\.c')
+          gcc $F -o scope_fuzz core/scope.c test/scope_fuzz.c -lm
+          ASAN_OPTIONS=detect_leaks=0 ./scope_fuzz 5000
+          gcc $F -o render $D test/render.c -lm
+          sudo apt-get install -y -q ffmpeg >/dev/null
+          ffmpeg -v error -f lavfi -i "sine=440:d=4,aformat=channel_layouts=stereo" -y t.mp3 -y t.flac
+          ffmpeg -v error -i t.flac -c:a libvorbis -y t.ogg
+          for f in t.mp3 t.flac t.ogg; do ./render $f; done
+          gcc $F -o fuzz $D test/fuzz.c -lm
+          ./fuzz 300 t.mp3 t.flac t.ogg
+
+  apk:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" "platforms;$PLATFORM" "build-tools;$TOOLS" >/dev/null
+      - name: Build all targets with a throwaway key
+        run: |
+          export KSPASS=throwaway KEYSTORE=$RUNNER_TEMP/test.jks
+          keytool -genkeypair -keystore "$KEYSTORE" -storepass "$KSPASS" -alias test -keyalg RSA -keysize 2048 -validity 30 -dname CN=test
+          ./release.sh
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: picoamp-test-builds
+          path: dist/*.apk
+          retention-days: 7
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release        # holds KEYSTORE_B64 and KSPASS
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Is there a signing key?
+        id: key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "::notice::No signing key in the 'release' environment, skipping the release."; fi
+      - if: steps.key.outputs.ok
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" "platforms;$PLATFORM" "build-tools;$TOOLS" >/dev/null
+      - name: Build, sign and verify
+        if: steps.key.outputs.ok
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KSPASS: ${{ secrets.KSPASS }}
+          KEYSTORE: ${{ runner.temp }}/picoamp.jks
+        run: |
+          V=$(sed -n 's/.*versionName="\([^"]*\)".*/\1/p' app/AndroidManifest.xml)
+          [ "v$V" = "$GITHUB_REF_NAME" ] || { echo "::error::Tag $GITHUB_REF_NAME does not match version $V"; exit 1; }
+          trap 'rm -f "$KEYSTORE"' EXIT
+          printf %s "$KEYSTORE_B64" | base64 -d > "$KEYSTORE"
+          ./release.sh
+          for f in dist/*.apk; do "$ANDROID_HOME/build-tools/$TOOLS/apksigner" verify --print-certs "$f" | grep -q ab2fc609d89255918b2c06d012ba9ddabd2b058bedae935471c042b0d5ca2387 || { echo "::error::$f has the wrong certificate"; exit 1; }; done
+      - name: Publish
+        if: steps.key.outputs.ok
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && { echo "::notice::Release exists already, leaving it alone."; exit 0; }
+          gh release create "$GITHUB_REF_NAME" dist/* -R "$GITHUB_REPOSITORY" --verify-tag --title "Picoamp ${GITHUB_REF_NAME#v}" --generate-notes

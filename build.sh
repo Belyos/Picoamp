@@ -2,7 +2,7 @@
 # Builds a signed APK with nothing but the Android SDK/NDK command line tools. No Gradle, no libraries.
 # usage: ANDROID_HOME=... KEYSTORE=... KSPASS=... ./build.sh [abi ...]
 set -e
-cd "$(dirname "$0")"; SDK=${ANDROID_HOME:?set ANDROID_HOME}; BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1); NDK=$(ls -d "$SDK"/ndk/* | sort -V | tail -1); JAR=$(ls -d "$SDK"/platforms/android-*/android.jar | sort -V | tail -1); CC=$(ls -d "$NDK"/toolchains/llvm/prebuilt/*/bin)
+cd "$(dirname "$0")"; SDK=${ANDROID_HOME:?set ANDROID_HOME}; BT=${TOOLS:+$SDK/build-tools/$TOOLS}; BT=${BT:-$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)}; NDK=${NDK:+$SDK/ndk/$NDK}; NDK=${NDK:-$(ls -d "$SDK"/ndk/* | sort -V | tail -1)}; JAR=${PLATFORM:+$SDK/platforms/$PLATFORM/android.jar}; JAR=${JAR:-$(ls -d "$SDK"/platforms/android-*/android.jar | sort -V | tail -1)}; CC=$(ls -d "$NDK"/toolchains/llvm/prebuilt/*/bin)
 O=build; rm -rf $O; mkdir -p $O/gen $O/cls $O/apk
 for a in ${@:-arm64-v8a armeabi-v7a}; do case $a in arm64-v8a) t=aarch64-linux-android28;; armeabi-v7a) t=armv7a-linux-androideabi28;; x86_64) t=x86_64-linux-android28;; esac
   mkdir -p $O/apk/lib/$a $O/o/$a; F="--target=$t -ffast-math -fno-finite-math-only -fvisibility=hidden -ffunction-sections -fdata-sections -fmerge-all-constants -fno-unwind-tables -fno-asynchronous-unwind-tables -fPIC -Wall -Wextra -Wno-misleading-indentation"

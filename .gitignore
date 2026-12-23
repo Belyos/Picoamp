@@ -1,5 +1,8 @@
 build/
+dist/
 __pycache__/
 *.jks
 *.keystore
-*.png
+*.p12
+*.pem
+.env
