@@ -212,7 +212,7 @@ static int load_m15(M*m,const uint8_t*d,size_t n,Dec*D){
     size_t po=600+(size_t)(mp+1)*1024; int many=0,fl=0,brk=0; for(size_t i=600;i+3<po;i+=4){ int f=d[i+2]&15,p=d[i+3]; if(f==13&&!p) brk=1; if(f>2) ust=0; if(!f&&p) many++; if(f==1||f==2) fl++; } if(many>fl) ust=0;
     if(d[471]!=120&&d[471]&&d[471]<220&&ust){ m->hz=709379./((240-d[471])*122.); }
     for(int i=0;i<=mp;i++){ Cell*c=pat_new(m,i,64); if(!c) return 0; const uint8_t*p=d+600+i*1024; for(int k=0;k<256;k++,p+=4,c++){ int per=(p[0]&15)<<8|p[1],f=p[2]&15,a=p[3]; if(per){ int q=(int)floor(12*log2(428./per)+.5)+61; c->note=q<1||q>119?0:(uint8_t)q; } c->ins=p[2]>>4;
-        if(ust){ if(f==1&&a){ c->fx='J'; c->pr=a; } else if(f==2){ c->fx=a>>4?'d':'u'; c->pr=a>>4?a>>4:a&15; if(!a)c->fx=0; } } else { if(f==0xD&&a&&!brk) c->fx='v',c->pr=a; else if(f==0xE&&a) c->fx='v',c->pr=a; else if(f==0xF) { if(a){ c->fx='~'; c->pr=a&31; } } else ptfx(c,f,a,0); } } }
+        if(ust){ if(f==1&&a){ c->fx='J'; c->pr=a; } else if(f==2){ c->fx=a>>4?'d':'u'; c->pr=a>>4?a>>4:a&15; if(!a)c->fx=0; } } else { if(f==0xD&&a&&!brk) c->fx='v',c->pr=a; else if(f==0xE&&a) c->fx='v',c->pr=a; else if(f==0xF) { if(a){ c->fx='~'; c->pr=a&31; } } else ptfx(c,f,f==0xD?0:a,0); } } }
     const uint8_t*p=d+po; for(int i=1;i<=15;i++){ const uint8_t*h=d+20+30*(i-1); int len=b2(h+22)*2,ls=b2(h+26),rl=b2(h+28)*2; if(ls+rl>len+2&&ls*2+rl<=len+2) ls*=2; const uint8_t*q=p; p+=len<E-p?len:E-p; if(rl>2&&ls<len){ if(ls+rl>len) rl=len-ls; q+=ls; len=rl; ls=0; } else rl=0; int ft=h[24]&15;
         Smp*s=smp_new(m,i,q<E?(len<E-q?len:(int)(E-q)):0,0,rl,h[25],3546895./428*exp2((ft>7?ft-16:ft)/96.)); if(smp_alloc(s)){ raw(s,0,q,E,0,0,0,0); smp_fix(s); } }
     for(int i=0;i<4;i++) m->cpan[i]=i==0||i==3?0:64;
@@ -251,6 +251,7 @@ static int load_mtm(M*m,const uint8_t*d,size_t n,Dec*D){
     const uint8_t*E=d+n; if(n<256) return 0; int nt=r2(d+24),np=d[26]+1,no=d[27]+1,cl=r2(d+28),ns=d[30],nch=d[33],rows=d[32]&&d[32]<=64?d[32]:64; if(!nch||nch>32||no>128) return 0; size_t o=66+37*(size_t)ns,to=o+128,pp=to+(size_t)nt*192,so=pp+(size_t)np*64+cl; if(so>n) return 0;
     model(m,T_MOD,nch,no,np,ns); if(!m->smp||!m->pat||!m->ins) return 0; memcpy(m->ord,d+o,128); text_clean(D->title,sizeof D->title,d+4,20); strcpy(D->fmt,"MTM"); D->channels=nch;
     for(int i=0;i<np;i++){ Cell*C=pat_new(m,i,rows); if(!C) return 0; for(int c=0;c<nch;c++){ int t=r2(d+pp+i*64+c*2); if(!t||t>nt) continue; const uint8_t*p=d+to+(t-1)*192; for(int r=0;r<rows;r++,p+=3){ Cell*x=C+r*nch+c; int k=p[0]>>2; if(k) x->note=(uint8_t)(k+37); x->ins=(p[0]&3)<<4|p[1]>>4; ptfx(x,p[1]&15,p[2],0); if((p[1]&15)==0xA&&p[2]>>4&&p[2]&15) x->pr=p[2]&0xF0; } } }
+    for(int i=0;i<np;i++) for(int r=0;r<rows;r++){ Cell*x=m->pat[i].c+r*nch; int k=0; for(int c=0;c<nch;c++) k|=x[c].fx=='A'?1:x[c].fx=='T'?2:0; if(k==3) for(int c=0;c<nch;c++) x[c].va=1; }
     const uint8_t*p=d+so; for(int i=1;i<=ns;i++){ const uint8_t*h=d+66+37*(i-1); uint32_t len=r4(h+22); int b16=h[36]&1; if(len>(size_t)(E-p)) len=(uint32_t)(E-p); int ft=h[34]&15; uint32_t ls=r4(h+26),le=r4(h+30); if(ls>len)ls=len; if(le>len)le=len; Smp*s=smp_new(m,i,(int)len>>b16,(int)ls>>b16,le>ls+4?(int)le>>b16:0,h[35],8363*exp2((ft>7?ft-16:ft)/96.)); if(smp_alloc(s)){ raw(s,0,p,E,b16,1,0,0); smp_fix(s); } p+=len; }
     for(int i=0;i<nch;i++) m->cpan[i]=(uint8_t)((d[34+i]&15)*64/15);
     m->K=14317056; m->mtm=1; return 1;
@@ -445,7 +446,7 @@ static void fx_tick(M*m,Chan*c,Cell*x,int t,int rep){
         case V_PANL: if(!t0) { c->pan-=a/4.f; if(!a||c->pan<0) c->pan=0; } break; case V_PANR: if(!t0) { c->pan+=a/4.f; if(c->pan>64) c->pan=64; } break; }
     c->vol=clampi(c->vol,0,64); if(c->vol!=ov) c->tremoff=0;
     switch(x->fx){
-        case 'A': case '~': if(t0&&p){ if(m->st2&&x->fx=='A'){ m->spd=p>>4?p>>4:1; m->tmp=st2tempo(p); } else{ m->spd=p; m->swing=0; if(m->mtm) m->tmp=125; } } break;
+        case 'A': case '~': if(t0&&p){ if(m->st2&&x->fx=='A'){ m->spd=p>>4?p>>4:1; m->tmp=st2tempo(p); } else{ m->spd=p; m->swing=0; if(m->mtm&&!x->va) m->tmp=125; } } break;
         case 'j': if(t0) m->swing=p; break;          /* two alternating speeds */
         case 'B': if(t0&&!rep) { m->jmp=p; if(!it&&!s3) m->brow=0; m->posj=1; } break; case 'C': if(t0&&!rep){ if(s3&&p>63) break; m->brow=p>63&&!it?0:p; m->posj=1; } break;
         case 'D': if(it) p=mem(&c->mvol,p); vslide(m,c,p,t0); break;
@@ -469,7 +470,7 @@ static void fx_tick(M*m,Chan*c,Cell*x,int t,int rep){
         case 'r': if(xm){ if(p?t&&t%p==0:t0&&!rep){ if(c->note){ xm_note(m,c,c->note); revive(m,c,fg(m,c)); } } } else if(p&&t%p==0&&!(t==0&&!rep&&x->note)) retrig(m,c); break;
         case 'R': if(t0){ if(p>>4)c->mtrs=p>>4; if(p&15)c->mtre=p&15; if(!it&&!s3) c->dtre=ptre; } if(it||!t0){ float w=it?wave(m,c->trew,c->trep+((c->trew+1)&2?128:0)):-wave(m,c->trew,c->trep); if(!it&&!s3&&(c->trew&3)==1){ int q=(c->trep>>2&31)*8; w=(c->vibp&128?255-q:q)/255.f; if(c->trep&128) w=-w; } c->dtre=(int)lrintf(w*c->mtre*(it?2:4)); if(!it||!(m->oldfx&&t0)) c->trep+=c->mtrs*4; } break;
         case 'S': if(it&&t==0){ if(p)c->mS=p; } if(it)p=c->mS; sfx(m,c,p,t,rep); break;
-        case 'T': if(it){ p=mem(&c->mtmp,p); if(p>=32){ if(t0)m->tmp=p; } else if(!t0){ m->tmp+=p&16?p&15:-(p&15); m->tmp=clampi(m->tmp,32,255); } } else if(t0&&p>=32){ m->tmp=p; if(m->mtm) m->spd=6; } break;
+        case 'T': if(it){ p=mem(&c->mtmp,p); if(p>=32){ if(t0)m->tmp=p; } else if(!t0){ m->tmp+=p&16?p&15:-(p&15); m->tmp=clampi(m->tmp,32,255); } } else if(t0&&p>=32){ m->tmp=p; if(m->mtm&&!x->va) m->spd=6; } break;
         case 'V': if(t0){ if(it){ if(p<=128) m->gv=p; } else if(s3){ if(p<=64)m->gv=p*2; } else m->gv=p; } break;
         case 'W': p=mem(&c->mgv,p); { int h=p>>4,l=p&15,k=it?1:2; if(l==15&&h){ if(t0)m->gv+=h*k; } else if(h==15&&l){ if(t0)m->gv-=l*k; } else if(!t0) m->gv+=h?h*k:-l*k; m->gv=clampi(m->gv,0,128); } break;
         case 'w': p=mem(&c->mgv,p); if(!t0) m->gv=clampi(m->gv+(p>>4?p>>4:-(p&15))*2,0,128); break;
@@ -624,7 +625,7 @@ static void reset(M*m){
     m->nh=m->swing=m->lj=m->brkf=m->brow=m->posj=0; m->tplain=-1; m->o=m->r=m->tick=m->pdelay=m->prow=m->ended=m->loops=0; m->jmp=m->loopr=-1; m->spd=m->spd0?m->spd0:6; m->tmp=m->tmpa=m->tmp0<1?125:m->tmp0; m->gv=m->gv0; m->left=0; m->at=0; m->rng=1; m->rem=0;
 }
 static int step(M*m){                                                /* advance one tick, returns its frame count */
-    tick(m); int bpm=m->latch?m->tmpa:m->tmp; m->tmpa=m->tmp; double x=(m->hz>0?RATE/m->hz:m->st2?(double)RATE/(bpm<8?8:bpm):RATE*2.5/(bpm<20?20:bpm))+m->rem;   /* the CIA timer latches a new tempo one tick late */ int n=(int)x; m->rem=x-n;
+    tick(m); int bpm=m->latch?m->tmpa:m->tmp; m->tmpa=m->tmp; if(bpm<8) bpm=8; double x=(m->hz>0?RATE/m->hz:m->st2?RATE/1193182.*(1193182/bpm):RATE*2.5/(bpm<20?20:bpm))+m->rem;   /* the CIA timer latches a new tempo one tick late */ int n=(int)x; m->rem=x-n;
 #ifdef REFTICK
     m->rem=0;                                    /* test builds only: match libopenmpt's truncated ticks */
 #endif
