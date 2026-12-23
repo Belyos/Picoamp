@@ -233,7 +233,7 @@ static int load_st26(M*m,const uint8_t*d,size_t n,Dec*D){
 static int st2tempo(int t){ static const uint8_t F[16]={140,50,25,15,10,7,6,4,3,3,2,2,2,2,1,1}; int h=50-((F[t>>4]*(t&15))>>4); return h<8?8:h; } /* ticks per second */
 static void st2fx(Cell*c,int f,int p){ if(!f||f>10) return; c->fx='A'+f-1; c->pr=p; switch(f){ case 3: c->pr=(p>>4)*10+(p&15); break; case 4: if((p&15)&&p>>4) c->pr=p&15; break; } if(!p&&f!=2&&f!=3) c->fx=0; }
 static int load_stm(M*m,const uint8_t*d,size_t n,Dec*D){
-    const uint8_t*E=d+n; if(n<1168) return 0; int np=d[33],no=0,ol=d[31]?128:64; if(np>64) return 0; for(;no<ol&&d[1040+no]<99;no++); model(m,T_S3M,4,no,np,31); if(!m->smp||!m->pat||!m->ins||!no) return 0; memcpy(m->ord,d+1040,no); text_clean(D->title,sizeof D->title,d,20); strcpy(D->fmt,"STM"); D->channels=4;
+    const uint8_t*E=d+n; if(n<1168) return 0; int np=d[33],no=0,ol=d[31]?128:64; if(np>64) return 0; while(no<ol&&d[1040+no]<99) no++; model(m,T_S3M,4,no,np,31); if(!m->smp||!m->pat||!m->ins||!no) return 0; memcpy(m->ord,d+1040,no); text_clean(D->title,sizeof D->title,d,20); strcpy(D->fmt,"STM"); D->channels=4;
     int t=d[31]<21?((d[32]/10)<<4)+d[32]%10:d[32]; m->spd0=t>>4?t>>4:1; m->tmp0=st2tempo(t); m->st2=1; m->gv0=d[34]>64||!d[31]?128:d[34]*2;
     const uint8_t*p=d+1040+ol; for(int i=0;i<np;i++){ Cell*c=pat_new(m,i,64); if(!c) return 0;
         for(int k=0;k<256&&p<E;k++,c++){ int b=p[0]; if(b==0xFB||b==0xFD||b==0xFC){ if(b==0xFD) c->note=N_CUT; p++; continue; } if(p+4>E) break; if(b<96) c->note=(b>>4)*12+(b&15)+37; else if(b==0xFE) c->note=N_CUT; c->ins=p[1]>>3; int v=(p[1]&7)|(p[2]&0xF0)>>1; if(v<=64){ c->vc=V_VOL; c->va=v; } st2fx(c,p[2]&15,p[3]); p+=4; } }
@@ -261,7 +261,7 @@ static int load_mtm(M*m,const uint8_t*d,size_t n,Dec*D){
 }
 static int is_669(const uint8_t*d,size_t n){ if(n<497||(memcmp(d,"if",2)&&memcmp(d,"JN",2))||d[110]>64||!d[111]||d[111]>128||d[112]>127) return 0; for(int i=0;i<128;i++) if((d[113+i]>=128&&d[113+i]<254)||(d[113+i]<128&&d[241+i]>32)||d[369+i]>63) return 0; return 497+25*(size_t)d[110]+1536*(size_t)d[111]<=n; }
 static int load_669(M*m,const uint8_t*d,size_t n,Dec*D){
-    const uint8_t*E=d+n; int ns=d[110],np=d[111],no=0; for(;no<128&&d[113+no]<np;no++); model(m,T_S3M,8,no,np,ns); if(!m->smp||!m->pat||!m->ins||!no) return 0; memcpy(m->ord,d+113,no); m->restart=d[112]; text_clean(D->title,sizeof D->title,d+2,36); strcpy(D->fmt,"669"); m->exact=1; D->channels=8; m->spd0=d[241]?d[241]:4; m->tmp0=78;
+    const uint8_t*E=d+n; int ns=d[110],np=d[111],no=0; while(no<128&&d[113+no]<np) no++; model(m,T_S3M,8,no,np,ns); if(!m->smp||!m->pat||!m->ins||!no) return 0; memcpy(m->ord,d+113,no); m->restart=d[112]; text_clean(D->title,sizeof D->title,d+2,36); strcpy(D->fmt,"669"); m->exact=1; D->channels=8; m->spd0=d[241]?d[241]:4; m->tmp0=78;
     const uint8_t*p=d+497+25*ns; for(int i=0;i<np;i++){ Cell*C=pat_new(m,i,64); if(!C) return 0; uint8_t ef[8]; memset(ef,0xFF,8); int br=d[369+i]; for(int k=0;k<512;k++,p+=3){ Cell*x=C+k; int c=k&7; if(p[0]<0xFE){ x->note=(uint8_t)((p[0]>>2)+37); x->ins=(uint8_t)(((p[0]&3)<<4|p[1]>>4)+1); } if(p[0]!=0xFF){ x->vc=V_VOL; x->va=(uint8_t)(((p[1]&15)*64+8)/15); ef[c]=0xFF; } if(p[2]!=0xFF) ef[c]=p[2]; int f=ef[c]>>4,q=ef[c]&15; if(ef[c]==0xFF) continue;
             switch(f){ case 0: x->fx='F'; x->pr=(uint8_t)(q*2); break; case 1: x->fx='E'; x->pr=(uint8_t)(q*2); break; case 2: x->fx='G'; x->pr=(uint8_t)(q*2); break; case 4: x->fx='H'; x->pr=(uint8_t)(0x80|q); break; case 5: if(p[2]!=0xFF&&q){ x->fx='A'; x->pr=(uint8_t)q; } ef[c]=0xFF; break; } if(!q) x->fx=0; }
         if(br<63){ m->pat[i].rows=br+1; } }
@@ -629,7 +629,7 @@ static void voices(M*m,int n){                                      /* one tick 
         int want=v->stopping&&n>64?64:n; int zero=l==0&&r==0&&v->gl==0&&v->gr==0;
         int got=zero?(pull(m,v,0,0,n,f)<n?0:n):pull(m,v,A,B,want,f);
         if(!zero){ if(v->fltOn){ filter(v,A,got,0); if(s->st) filter(v,B,got,1); }
-            float a=v->fresh?0:v->gl,b=v->fresh?0:v->gr,rl=v->fresh?16:m->type==T_XM&&q&&!v->stopping&&cv==v->ocv?(float)n:64; int e=got<(int)rl?got:(int)rl; float da=(l-a)/rl,db=(r-b)/rl; const float*Q=s->st?B:A; float*o=m->mix; int k=0;
+            float a=v->fresh?0:v->gl,b=v->fresh?0:v->gr,rl=v->fresh?16:m->type==T_XM&&q&&!v->stopping&&cv==v->ocv?(float)n:64; int e=a==l&&b==r?0:got<(int)rl?got:(int)rl; float da=(l-a)/rl,db=(r-b)/rl; const float*Q=s->st?B:A; float*o=m->mix; int k=0;
             for(;k<e;k++){ a+=da;b+=db; o[2*k]+=A[k]*a; o[2*k+1]+=Q[k]*b; } if(!v->stopping) for(;k<got;k++){ o[2*k]+=A[k]*l; o[2*k+1]+=Q[k]*r; } }
         v->ocv=cv; v->gl=l; v->gr=r; v->fresh=0; if(got<want||v->stopping){ v->on=0; if(front&&!v->stopping) c->nat=1; }
     }
