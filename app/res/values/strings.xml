@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+<string name="channel">Playback</string><string name="prev">Previous</string><string name="next">Next</string><string name="play">Play</string><string name="pause">Pause</string>
+<string name="files">Add files</string><string name="folder">Add folder</string><string name="clear">Clear playlist</string><string name="about">About</string><string name="empty">Tap to add music</string><string name="remove">Remove</string>
+<string name="skinlink">Skin from link</string><string name="skinfile">Skin from file (.wsz)</string><string name="skindef">Built-in skin</string><string name="skinhelp">Find a skin in the Winamp Skin Museum, copy its link and paste it here. Direct links to .wsz files work too.</string><string name="museum">Open museum</string><string name="load">Load</string>
+<string name="badskin">That is not a classic Winamp skin.</string><string name="badlink">No usable link found.</string><string name="loading">Fetching skin…</string><string name="failed">That didn\'t work:</string><string name="deleted">Deleted:</string><string name="scanning">Scanning folder…</string><string name="found">tracks found</string>
+<string name="abouttext">A tiny native music player for MP3, IT, XM, S3M, MOD and WAV with classic skin support.\n\nVIBE-CODED: this app was written by an AI together with a human. It is free, MIT licensed and comes with no warranty of any kind.\n\nIndependent project, not affiliated with or endorsed by Winamp or the Winamp Skin Museum. Skins belong to their authors. None are bundled; you load them yourself.\n\nNo ads, no tracking. The network is only used to fetch a skin when you ask for one.</string>
+</resources>
