@@ -6,6 +6,10 @@ A tiny native Android music player with classic skin support. No libraries, no G
 
 - Plays MP3 (MPEG 1/2/2.5 Layer III, gapless), FLAC (4 to 32 bit, also in Ogg), Ogg Vorbis, IT, S3M, XM, MOD and WAV, also zipped modules (.itz .mdz .xmz .s3z)
 - Loads classic Winamp 2 skins (`.wsz`) from a file or a Winamp Skin Museum link
+- Also STM, STX, MTM, 669, Soundtracker 15-sample MODs and Unreal `.umx` packages
+- Superscope with a live code editor, including variables per tracker channel
+- Plays classic AVS presets (`.avs`, also in ZIP packs) with its own engine
+- The Mod Archive: search with your own API key, or share a link to Picoamp
 - 10-band EQ, spectrum and oscilloscope, background playback with media controls
 - Android 9 or newer, arm64-v8a and armeabi-v7a
 
@@ -24,6 +28,6 @@ Needs the SDK platform, build-tools, NDK and a JDK.
 
 ## Known gaps
 
-Fifteen-sample and packed MODs, XM 1.02, MP3 free format, AdLib instruments in S3M, IT MIDI macros, and a number of tracker edge cases.
+Packed MODs, MP3 free format, AdLib instruments in S3M, FAR/ULT, a few tracker edge cases, and AVS effects that need external files (Text, AVI, Picture, SVP, Texer images).
 
 Independent project, not affiliated with or endorsed by Winamp or the Winamp Skin Museum. No skins are bundled.
