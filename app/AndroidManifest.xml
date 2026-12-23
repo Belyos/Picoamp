@@ -5,8 +5,8 @@
 <application android:label="Picoamp" android:icon="@mipmap/ic" android:theme="@style/T" android:allowBackup="false" android:extractNativeLibs="false" android:usesCleartextTraffic="false" android:enableOnBackInvokedCallback="true">
 <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize|stateHidden" android:screenOrientation="portrait" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/><category android:name="android.intent.category.APP_MUSIC"/></intent-filter>
-<intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><data android:scheme="content"/><data android:mimeType="audio/*"/></intent-filter>
-<intent-filter android:label="Picoamp"><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="audio/*"/><data android:mimeType="text/plain"/></intent-filter>
+<intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><data android:scheme="content"/><data android:mimeType="audio/*"/><data android:mimeType="application/octet-stream"/><data android:mimeType="application/zip"/><data android:mimeType="application/ogg"/></intent-filter>
+<intent-filter android:label="Picoamp"><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="audio/*"/><data android:mimeType="text/plain"/><data android:mimeType="application/octet-stream"/><data android:mimeType="application/zip"/></intent-filter>
 </activity>
 <service android:name=".Svc" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
 </application></manifest>

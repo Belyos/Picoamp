@@ -1,4 +1,4 @@
-/* FLAC decoder (native and Ogg), written for Picoamp after the FLAC format (RFC 9639) for Picoamp. MIT. */
+/* FLAC decoder (native and Ogg), written after the FLAC format (RFC 9639) for Picoamp. MIT. */
 #include "ogg.h"
 #include <stdlib.h>
 #include <string.h>

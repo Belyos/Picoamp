@@ -38,8 +38,8 @@ public final class Main extends Activity {
 
     private void handle(Intent i) {
         if (i == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return; String a = i.getAction();
-        if (Intent.ACTION_VIEW.equals(a) && i.getData() != null) P.addUris(Collections.singletonList(i.getData()), true);
-        else if (Intent.ACTION_SEND.equals(a)) { Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM); String t = i.getStringExtra(Intent.EXTRA_TEXT); if (u != null) P.addUris(Collections.singletonList(u), true); else if (Arch.id(t) != null) arch.link(t); else if (t != null) ask(t); }
+        if (Intent.ACTION_VIEW.equals(a) && i.getData() != null) imp(Collections.singletonList(i.getData()));
+        else if (Intent.ACTION_SEND.equals(a)) { Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM); String t = i.getStringExtra(Intent.EXTRA_TEXT); if (u != null) imp(Collections.singletonList(u)); else if (Arch.id(t) != null) arch.link(t); else if (t != null) ask(t); }
         i.setAction(Intent.ACTION_MAIN);
     }
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
@@ -94,12 +94,24 @@ public final class Main extends Activity {
         if (n.endsWith(".avs")) { String er = N.loadavs(b); if (er != null && er.startsWith("!")) { toast(getString(R.string.badavs)); return; } scopeName = n; code = null; P.sp().edit().putString("scope", n).apply(); if (show) { v.hint(); if (er != null && !er.isEmpty()) toast(getString(R.string.partavs) + " " + er); } return; }
         String[] c = new String(b, java.nio.charset.StandardCharsets.UTF_8).split("\u0001", -1); code = new String[]{"", "", "", ""}; System.arraycopy(c, 0, code, 0, Math.min(4, c.length)); scopeName = n; String er = N.setscope(enc(code)); if (er != null) toast(er); P.sp().edit().putString("scope", n).apply(); if (show) v.hint();
     }
+    /** Sort out what was handed over by looking inside: skin, preset, preset pack or music. */
+    private void imp(List<Uri> us) {
+        ContentResolver cr = getContentResolver(); P.meta.execute(() -> { ArrayList<Uri> music = new ArrayList<>(); int n = 0; String first = null, bad = null;
+            for (Uri x : us) try { String name = P.nameOf(x); byte[] h = new byte[19]; int k = 0; try (InputStream in = cr.openInputStream(x)) { int r; while (k < 19 && (r = in.read(h, k, 19 - k)) > 0) k += r; }
+                if (k == 19 && new String(h, "ISO-8859-1").equals("Nullsoft AVS Preset")) { byte[] z; try (InputStream in = cr.openInputStream(x)) { z = slurp(in); } String f = put(name, z); if (first == null) first = f; n++; }
+                else if (k > 4 && h[0] == 'P' && h[1] == 'K') { boolean skin = false; int m = 0; try (java.util.zip.ZipInputStream zi = new java.util.zip.ZipInputStream(cr.openInputStream(x))) { java.util.zip.ZipEntry e; long tot = 0; while ((e = zi.getNextEntry()) != null && n < 5000) { String en = e.getName(); String l = en.toLowerCase(Locale.ROOT); if (l.matches("(.*/)?main\\.bmp")) { skin = true; break; } if (!l.endsWith(".avs")) continue; byte[] z = slurp(zi); if ((tot += z.length) > 300L << 20) break; if (z.length < 25 || !new String(z, 0, 19, "ISO-8859-1").equals("Nullsoft AVS Preset")) continue; String f = put(en.substring(en.lastIndexOf('/') + 1), z); if (first == null) first = f; n++; m++; } }
+                    if (skin) { byte[] z; try (InputStream in = cr.openInputStream(x)) { z = slurp(in); } P.main.post(() -> install(z, name)); } else if (m == 0) music.add(x); }
+                else if (k > 1 && h[0] == 'M' && h[1] == 'Z') bad = getString(R.string.noexe); else music.add(x);
+            } catch (Exception e) { bad = String.valueOf(e.getMessage()); }
+            String f = first, b = bad; int c = n; P.main.post(() -> { if (b != null) toast(b); if (f != null) { if (c > 1) toast(c + " " + getString(R.string.presets)); if (!scopeOn) setScope(true); pickScope(f, true); } if (!music.isEmpty()) P.addUris(music, true); }); });
+    }
+    private String put(String name, byte[] z) throws IOException { String m = name.replaceAll("(?i)\\.avs$", "").replaceAll("[^\\p{L}\\p{N} ._()-]", "_"); if (m.length() > 80) m = m.substring(0, 80); m += ".avs"; Files.write(new File(sdir(), m).toPath(), z); return m; }
     private void stepScope(int d) { ArrayList<String> l = scopeList(); if (l.isEmpty()) return; int i = l.indexOf(scopeName); pickScope(l.get(((i < 0 ? 0 : i + d) + l.size()) % l.size()), true); }
     private void setScope(boolean on) { scopeOn = on; P.sp().edit().putBoolean("scopeOn", on).apply(); if (on) { N.getprefs(P.prefs); if (P.prefs[5] <= 0) { P.prefs[5] = 1; N.prefs(P.prefs); } v.hint(); } v.refresh(); }
     private void toggleScope() { setScope(!scopeOn); }
     private void scopes() {
-        ArrayList<String> l = scopeList(); l.add(0, getString(R.string.newscope)); l.add(1, getString(R.string.loadavs)); AlertDialog d = dlg().setTitle("Superscope").setItems(l.toArray(new String[0]), (x, w) -> { if (!scopeOn) setScope(true); if (w == 0) { code = new String[]{"n=200;", "", "", "x=i*2-1; y=v;"}; N.setscope(enc(code)); scopeName = getString(R.string.newscope); edit(); } else if (w == 1) pick(AVS); else pickScope(l.get(w), true); }).create();
-        d.show(); d.getListView().setOnItemLongClickListener((a, x, w, id) -> { File f = new File(sdir(), l.get(w)); if (w < 2 || !f.isFile()) return false; f.delete(); toast(getString(R.string.deleted) + " " + l.get(w)); d.dismiss(); return true; });
+        ArrayList<String> l = scopeList(); l.add(0, getString(R.string.newscope)); l.add(1, getString(R.string.loadavs)); l.add(2, getString(R.string.moreavs)); AlertDialog d = dlg().setTitle("Superscope").setItems(l.toArray(new String[0]), (x, w) -> { if (!scopeOn) setScope(true); if (w == 0) { code = new String[]{"n=200;", "", "", "x=i*2-1; y=v;"}; N.setscope(enc(code)); scopeName = getString(R.string.newscope); edit(); } else if (w == 1) pick(AVS); else if (w == 2) web("https://winampheritage.com/"); else pickScope(l.get(w), true); }).create();
+        d.show(); d.getListView().setOnItemLongClickListener((a, x, w, id) -> { File f = new File(sdir(), l.get(w)); if (w < 3 || !f.isFile()) return false; f.delete(); toast(getString(R.string.deleted) + " " + l.get(w)); d.dismiss(); return true; });
     }
     @SuppressWarnings("deprecation") private void full(boolean on) {
         full = on; View d = getWindow().getDecorView(); d.setSystemUiVisibility(on && ed == null ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE : 0); v.setKeepScreenOn(on);
@@ -143,7 +155,7 @@ public final class Main extends Activity {
         if (q == TREE && d.getData() != null) { try { cr.takePersistableUriPermission(d.getData(), fl); } catch (SecurityException e) { } toast(getString(R.string.scanning)); P.addTree(d.getData(), n -> toast(n + " " + getString(R.string.found))); return; }
         ArrayList<Uri> u = new ArrayList<>(); if (d.getClipData() != null) for (int i = 0; i < d.getClipData().getItemCount(); i++) u.add(d.getClipData().getItemAt(i).getUri()); else if (d.getData() != null) u.add(d.getData());
         if (q == SKIN) { if (!u.isEmpty()) P.meta.execute(() -> { try (InputStream in = cr.openInputStream(u.get(0))) { byte[] z = slurp(in); String n = P.nameOf(u.get(0)); P.main.post(() -> install(z, n)); } catch (Exception e) { P.main.post(() -> toast(getString(R.string.failed) + " " + e.getMessage())); } }); return; }
-        if (q == AVS) { P.meta.execute(() -> { String n = null; String bad = null; for (Uri x : u) try (InputStream in = cr.openInputStream(x)) { byte[] z = slurp(in); if (z.length < 25 || !new String(z, 0, 19, "ISO-8859-1").equals("Nullsoft AVS Preset")) { bad = P.nameOf(x); continue; } String m = P.nameOf(x).replaceAll("(?i)\\.avs$", "").replaceAll("[^\\p{L}\\p{N} ._()-]", "_"); if (m.length() > 80) m = m.substring(0, 80); n = m + ".avs"; Files.write(new File(sdir(), n).toPath(), z); } catch (Exception e) { bad = e.getMessage(); } String f = n, b = bad; P.main.post(() -> { if (b != null) toast(getString(R.string.badavs) + " " + b); if (f != null) { if (!scopeOn) setScope(true); pickScope(f, true); } }); }); return; }
+        if (q == AVS) { imp(u); return; }
         for (Uri x : u) try { cr.takePersistableUriPermission(x, fl); } catch (SecurityException e) { } P.addUris(u, true);
     }
     void event(int e) {

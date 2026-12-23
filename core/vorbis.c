@@ -1,4 +1,4 @@
-/* Vorbis I decoder, written for Picoamp after the Vorbis I format for Picoamp. MIT. */
+/* Vorbis I decoder, written after the Vorbis I format for Picoamp. MIT. */
 #include "ogg.h"
 #include <math.h>
 #include <stdlib.h>
