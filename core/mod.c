@@ -563,15 +563,17 @@ static void interp(const int16_t*d,float*o,int n,int64_t pos,int64_t inc){
         float a=p[-1],b=p[0],c=p[1],e=p[2],k1=.5f*(c-a),k2=a-2.5f*b+2*c-.5f*e,k3=.5f*(e-a)+1.5f*(b-c); o[i]=((k3*f+k2)*f+k1)*f+b; }
 }
 /* render n mono frames per lane, returns frames produced before sample end */
-static int fetch(Voice*v,float*A,float*B,int n,double f){
+/* ping-pong loops play the last frame twice, and outside of IT the first one too */
+#define ONE (1LL<<32)
+static int fetch(Voice*v,float*A,float*B,int n,double f,int it){
     Smp*s=v->s; int sus=s->sus&&!v->rel,lp=sus||s->loop,ls=sus?s->ss:s->ls,le=lp?(sus?s->se:s->le):s->len,bd=sus?s->sbidi:s->bidi,k=0;
     double st=f/RATE; if(st>2000)st=2000; int64_t inc=(int64_t)(st*4294967296.); if(inc<1)inc=1; int64_t E=(int64_t)le<<32,S=(int64_t)ls<<32,L=E-S;
-    if(!lp) v->dir=1; if(v->dir>0&&v->pos<0) v->pos=0;
+    if(!lp) v->dir=1; if(v->dir>0&&v->pos<0&&(!lp||!v->looped||v->pos<-ONE)) v->pos=0;
     const int16_t*d=lane(s,0),*d2=s->st?lane(s,1):0; if(A==0){ /* dry run */
         if(!lp){ v->pos+=inc*n; if(v->pos>=E) return 0; return n; } }
     while(k<n){
-        if(v->dir>0&&v->pos>=E){ if(!lp) return k; v->looped=1; if(bd){ int64_t o=(v->pos-E)%(2*L); if(o<L){v->pos=E-1-o;v->dir=-1;} else v->pos=S+(o-L); } else v->pos=S+(v->pos-S)%L; }
-        if(v->dir<0&&v->pos<S){ if(!lp) return k; int64_t o=(S-v->pos)%(2*L); if(o<L){v->pos=S+o;v->dir=1;} else v->pos=E-1-(o-L); if(v->pos>=E)v->pos=E-1; }
+        if(v->dir>0&&v->pos>=E){ if(!lp) return k; v->looped=1; if(bd){ v->pos=E-ONE-(v->pos-E)%L; v->dir=-1; } else v->pos=S+(v->pos-S)%L; }
+        if(v->dir<0&&v->pos<S){ if(!lp) return k; v->pos=S+(S-v->pos)%L-(it?0:ONE); v->dir=1; }
         int64_t room=v->dir>0?(E-v->pos+inc-1)/inc:(v->pos-S)/inc+1; int c=room>n-k?n-k:(int)room; if(c<1)c=1;
         if(!A){ v->pos+=v->dir*inc*c; k+=c; continue; }
         /* fast path: every tap stays inside plain data */
@@ -579,7 +581,7 @@ static int fetch(Voice*v,float*A,float*B,int n,double f){
         if(!lp){ sf=c; } if(sf>c)sf=c;
         if(sf>0&&(v->dir>0||i0<le-3)&&(!lp||i0>ls||!v->looped)){ c=(int)sf; interp(d,A+k,c,v->pos,v->dir*inc); if(d2) interp(d2,B+k,c,v->pos,v->dir*inc); v->pos+=v->dir*inc*c; k+=c; continue; }
         if(c>8)c=8;
-        for(int q=0;q<c;q++,k++,v->pos+=v->dir*inc){ int i=(int)(v->pos>>32); if(i<0||i>=s->len+G){ A[k]=0; if(d2)B[k]=0; continue; }
+        for(int q=0;q<c;q++,k++,v->pos+=v->dir*inc){ int i=(int)(v->pos>>32); if(i<-1||i>=s->len+G){ A[k]=0; if(d2)B[k]=0; continue; }
             int16_t t[4]; for(int z=-1;z<3;z++){ int j=wrap(s,i+z,lp,ls,le,bd,v->looped); t[z+1]=d[j]; } int64_t fr=v->pos&0xFFFFFFFF; interp(t+1,A+k,1,fr,0);
             if(d2){ for(int z=-1;z<3;z++) t[z+1]=d2[wrap(s,i+z,lp,ls,le,bd,v->looped)]; interp(t+1,B+k,1,fr,0); } }
     }
@@ -588,11 +590,11 @@ static int fetch(Voice*v,float*A,float*B,int n,double f){
 /* Paula keeps running: a swapped sample starts when the current loop or sample is over, and an ended channel can wake up again */
 static int pull(M*m,Voice*v,float*A,float*B,int n,double f){
     if(v->bg&&(v->idle||!v->s->d)) return 0;
-    if(m->type!=T_MOD||v->bg) return fetch(v,A,B,n,f);
+    if(m->type!=T_MOD||v->bg) return fetch(v,A,B,n,f,m->type==T_IT);
     int k=0; while(k<n){
-        if(v->nxt){ Smp*s=v->s; int64_t E=(int64_t)(s->loop?s->le:s->len)<<32,inc=(int64_t)(f/RATE*4294967296.); if(inc<1)inc=1; int c=0; if(!v->idle&&v->pos<E){ int64_t z=(E-v->pos+inc-1)/inc; c=z<n-k?(int)z:n-k; fetch(v,A?A+k:0,B?B+k:0,c,f); k+=c; if(v->pos<E&&k>=n) return n; }
+        if(v->nxt){ Smp*s=v->s; int64_t E=(int64_t)(s->loop?s->le:s->len)<<32,inc=(int64_t)(f/RATE*4294967296.); if(inc<1)inc=1; int c=0; if(!v->idle&&v->pos<E){ int64_t z=(E-v->pos+inc-1)/inc; c=z<n-k?(int)z:n-k; fetch(v,A?A+k:0,B?B+k:0,c,f,0); k+=c; if(v->pos<E&&k>=n) return n; }
             v->s=v->nxt; v->nxt=0; v->idle=!v->s->loop||!v->s->d; v->pos=(int64_t)v->s->ls<<32; v->dir=1; v->looped=1; continue; }
-        int g=v->idle?0:fetch(v,A?A+k:0,B?B+k:0,n-k,f); k+=g; if(k<n){ v->idle=1; if(A) memset(A+k,0,(size_t)(n-k)*sizeof(float)); if(B) memset(B+k,0,(size_t)(n-k)*sizeof(float)); k=n; } }
+        int g=v->idle?0:fetch(v,A?A+k:0,B?B+k:0,n-k,f,0); k+=g; if(k<n){ v->idle=1; if(A) memset(A+k,0,(size_t)(n-k)*sizeof(float)); if(B) memset(B+k,0,(size_t)(n-k)*sizeof(float)); k=n; } }
     return n;
 }
 static void filter(Voice*v,float*a,int n,int l){ float x1=v->y[l][0],x2=v->y[l][1],A=v->fa,B=v->fb,C=v->fc; for(int i=0;i<n;i++){ float y=a[i]*A+x1*B+x2*C; x2=x1; x1=y<-131072?-131072:y>131072?131072:y; a[i]=y; } v->y[l][0]=x1; v->y[l][1]=x2; }
