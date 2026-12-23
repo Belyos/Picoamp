@@ -4,7 +4,7 @@ A tiny native Android music player with classic skin support. No libraries, no G
 
 > **Vibe-coded.** This app was written by an AI (Claude) together with a human. It is free, MIT licensed and comes with no warranty.
 
-- Plays MP3 (MPEG 1/2/2.5 Layer III, gapless), IT, S3M, XM, MOD and WAV, also zipped modules (.itz .mdz .xmz .s3z)
+- Plays MP3 (MPEG 1/2/2.5 Layer III, gapless), FLAC (4 to 32 bit, also in Ogg), IT, S3M, XM, MOD and WAV, also zipped modules (.itz .mdz .xmz .s3z)
 - Loads classic Winamp 2 skins (`.wsz`) from a file or a Winamp Skin Museum link
 - 10-band EQ, spectrum and oscilloscope, background playback with media controls
 - Android 9 or newer, arm64-v8a and armeabi-v7a

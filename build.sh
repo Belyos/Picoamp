@@ -6,7 +6,7 @@ cd "$(dirname "$0")"; SDK=${ANDROID_HOME:?set ANDROID_HOME}; BT=$(ls -d "$SDK"/b
 O=build; rm -rf $O; mkdir -p $O/gen $O/cls $O/apk
 for a in ${@:-arm64-v8a armeabi-v7a}; do case $a in arm64-v8a) t=aarch64-linux-android28;; armeabi-v7a) t=armv7a-linux-androideabi28;; x86_64) t=x86_64-linux-android28;; esac
   mkdir -p $O/apk/lib/$a $O/o/$a; F="--target=$t -ffast-math -fno-finite-math-only -fvisibility=hidden -ffunction-sections -fdata-sections -fmerge-all-constants -fno-unwind-tables -fno-asynchronous-unwind-tables -fPIC -Wall -Wextra -Wno-misleading-indentation"
-  for f in core/*.c; do case $f in core/mp3.c|core/player.c|core/mod.c|core/scope.c) L=-O2;; *) L=-Oz;; esac; "$CC/clang" $F $L -c $f -o $O/o/$a/$(basename $f .c).o; done
+  for f in core/*.c; do case $f in core/mp3.c|core/player.c|core/mod.c|core/scope.c|core/flac.c) L=-O2;; *) L=-Oz;; esac; "$CC/clang" $F $L -c $f -o $O/o/$a/$(basename $f .c).o; done
   "$CC/clang" --target=$t -shared -o $O/apk/lib/$a/libpicoamp.so $O/o/$a/*.o -Wl,--gc-sections,-s,--icf=all,-z,max-page-size=16384,--build-id=none -laaudio -ljnigraphics -llog -lm
 done
 "$BT/aapt2" compile --dir app/res -o $O/res.zip
