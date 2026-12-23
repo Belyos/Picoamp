@@ -13,5 +13,6 @@ static Dec*umx(const uint8_t*d,size_t n){
 }
 Dec*pa_open(const uint8_t*d,size_t n){
     Dec*r; if(n>1200&&d[0]==0xC1&&d[1]==0x83&&d[2]==0x2A&&d[3]==0x9E) return umx(d,n);
+    if((r=flac_open(d,n))||(r=vorbis_open(d,n))) return r;
     if((r=wav_open(d,n))||(r=mod_open(d,n))||(r=mp3_open(d,n))) return r; return 0;
 }

@@ -20,5 +20,7 @@ Dec *pa_open(const uint8_t *data, size_t len);
 Dec *mp3_open(const uint8_t *d, size_t n);
 Dec *wav_open(const uint8_t *d, size_t n);
 Dec *mod_open(const uint8_t *d, size_t n);
+Dec *flac_open(const uint8_t *d, size_t n);
+Dec *vorbis_open(const uint8_t *d, size_t n);
 void text_clean(char *dst, size_t cap, const uint8_t *src, size_t n); /* latin1 -> utf8 */
 #endif
