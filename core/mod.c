@@ -38,7 +38,7 @@ typedef struct {
     Chan ch[MAXCH]; Voice v[MAXV];
     int o, r, tick, spd, tmp, gv, jmp, loopr, pdelay, prow, ended, extratick, loops; uint32_t rng; double rem;
     int left; int64_t at, lim; uint8_t seen[256][32]; int dry; float *mix; int64_t *ordt;
-    uint8_t *mac; int brkf, brow, posj, fastv, lj, loopwin; double pmin, pmax; uint64_t *hset; int nh; int64_t tplain;
+    uint8_t *mac; int brkf, brow, posj, fastv, lj, loopwin, tmpa; double pmin, pmax; uint64_t *hset; int nh; int64_t tplain;
 } M;
 
 static uint16_t r2(const uint8_t*p){return p[0]|p[1]<<8;} static uint32_t r4(const uint8_t*p){return r2(p)|(uint32_t)r2(p+2)<<16;}
@@ -177,9 +177,9 @@ static int load_xm(M*m,const uint8_t*d,size_t n,Dec*D){
 }
 
 /* ================= voices ================= */
-static double hz(M*m,Voice*v,double P){ return m->linear?v->c5*exp2(P/768):P<1?0:m->K/P; }
-static double pitch(M*m,double c5,int note){ return m->linear?(note-61)*64.:m->K/(c5*exp2((note-61)/12.)); }
-static double slide(M*m,double P,double up){ if(m->linear) return P+up; P-=up; return P<1?1:P; }
+static double hz(M*m,Voice*v,double P){ return m->linear?v->c5*exp2(P/768):P<1?0:m->K/(m->type==T_S3M&&P<m->pmin?m->pmin:P); }
+static double pitch(M*m,double c5,int note){ if(m->type==T_MOD) return 4*floor(m->K/4/(c5*exp2((note-61)/12.))+.5); return m->linear?(note-61)*64.:m->K/(c5*exp2((note-61)/12.)); }
+static double slide(M*m,double P,double up){ if(m->linear) return P+up; P-=up; return P<1?m->type!=T_S3M:P; }
 static void eput(EPos*e,Env*q){ e->t=0; e->on=q->on; e->val=q->n?q->v[0]*256:0; }
 static void estep(M*m,Voice*v,EPos*e,Env*q){
     if(!e->on||!q->n) return;
@@ -245,7 +245,7 @@ static uint8_t mem(uint8_t*m,uint8_t p){ if(p)*m=p; return *m; }
 static void vslide(M*m,Chan*c,int p,int t0){
     int h=p>>4,l=p&15;
     if(l==15&&h){ if(t0) c->vol+=h; } else if(h==15&&l){ if(t0) c->vol-=l; }
-    else if(!t0||m->fastv) c->vol+=h&&(!l||m->type!=T_IT)?h:-l;
+    else if(!t0||m->fastv||(m->type==T_S3M&&(p==15||p==240))) c->vol+=h&&(!l||m->type!=T_IT)?h:-l;
     c->vol=clampi(c->vol,0,64);
 }
 static void porta(M*m,Voice*v,int p,int t0,int up){
@@ -305,8 +305,8 @@ static void note_it(M*m,Chan*c,Cell*x){
     if(!note){ if(ins&&c->s&&c->s->d&&(v?!tone&&c->s!=v->s:!c->nat||(c->nat==1&&c->s!=os))) trig(m,c,c->note); return; }
     if(m->insmode&&!c->i){ c->note=note; return; }
     if(tone&&v&&c->s){
-        int n2=note; if(m->insmode){ n2=c->i->nmap[note-1]+1; Smp*s=pick(m,c->i,note); if(!s) return; c->s=s; if(ins) v->i=c->i; } if(!c->s->d){ quiet(m,c); return; }
-        if(c->s!=v->s&&!m->compatG){ v->s=c->s; v->pos=0; v->dir=1; v->looped=0; double r=v->c5; v->c5=c->s->c5>0?c->s->c5:8363; if(m->linear) v->P+=768*log2(r/v->c5); c->vol=c->s->vol; }
+        int n2=note; if(m->insmode){ n2=c->i->nmap[note-1]+1; Smp*s=pick(m,c->i,note); if(!s) return; if(ins){ c->s=s; v->i=c->i; } } if(!c->s->d){ quiet(m,c); return; }
+        if(ins&&c->s!=v->s&&!m->compatG){ v->s=c->s; v->pos=0; v->dir=1; v->looped=0; double r=v->c5; v->c5=c->s->c5>0?c->s->c5:8363; if(m->linear) v->P+=768*log2(r/v->c5); c->vol=c->s->vol; }
         aim(m,c,v,pitch(m,v->c5,n2)); c->note=note; return; }
     trig(m,c,note);
 }
@@ -319,7 +319,7 @@ static void macro(M*m,Chan*c,int z){
     for(int i=0;i<(m->mac?32:8)&&n<38;i++){ int ch=s[i],b=-1; if(!ch) break; const char*h=strchr(Z,ch);
         if(h){ if(hi<0) hi=(int)(h-Z); else { o[n++]=(uint8_t)(hi<<4|(h-Z)); hi=-1; } continue; }
         switch(ch){ case 'z':b=z&127;break; case 'c':b=c->i?(int)(c-m->ch)&15:0; if(hi>=0){ o[n++]=(uint8_t)(hi<<4|b); hi=-1; continue; } break; case 'n':b=c->note>0?c->note-1:0;break;
-            case 'v':b=v?c->vol*v->s->gv*(v->i?v->i->gv:128)/128*c->cvol/64*m->gv/64/64:0;break; case 'u':b=v?(int)(v->lev*127):0;break; case 'x':case 'y':b=(int)(c->pan*2);break; case 'p':b=c->insn;break; case 'a':case 'b':case 'h':b=0;break; default:continue; }
+            case 'v': case 'u':b=v?c->vol*v->s->gv*(v->i?v->i->gv:128)/128*c->cvol/64*m->gv/4096:0; if(v&&ch=='u') b=(int)(b*(v->e[0].on?v->e[0].val/16384.:1)*v->fade); break; case 'x':case 'y':b=(int)(c->pan*2);break; case 'p':b=c->insn;break; case 'a':case 'b':case 'h':b=0;break; default:continue; }
         if(ch=='v'||ch=='u') b=clampi(b,1,127); if(hi>=0){ o[n++]=(uint8_t)hi; hi=-1; } o[n++]=(uint8_t)(b>127?127:b); }
     if(hi>=0) o[n++]=(uint8_t)hi;
     for(int i=0;i+3<n;i++) if(o[i]==0xF0&&o[i+1]==0xF0){ if(o[i+3]<128){ if(o[i+2]==0) filt(m,c,0,o[i+3]); else if(o[i+2]==1) filt(m,c,1,o[i+3]); } i+=3; }
@@ -331,7 +331,7 @@ static void sfx(M*m,Chan*c,int p,int t,int rep){
         case 7: if(l<3){ for(int i=0;i<MAXV;i++) if(m->v[i].on&&m->v[i].bg&&m->v[i].ch==id&&!m->v[i].stopping){ if(l==0) m->v[i].stopping=1; else if(l==1)keyoff(m,m->v+i); else m->v[i].fading=1; } } else if(l<7) c->act=l-3; else if(v){ if(l<9)v->e[0].on=l-7; else if(l<11)v->e[1].on=l-9; else if(l<13)v->e[2].on=l-11; } break;
         case 8:c->pan=l*64/15.f;c->surr=c->ov=0;break; case 9: if(l<2){c->surr=l;c->ov=0;} break; case 0xA:c->hoff=l;break;
         case 0xB: { Chan*k=m->type==T_S3M?m->ch:c; if(!l) k->looprow=m->r; else { if(!k->loopn) k->loopn=l; else if(!--k->loopn){ if(!pt) k->looprow=m->r+1; break; } if(pt){ m->brkf=1; m->brow=k->looprow; } else m->loopr=k->looprow; } } break;
-        case 0xE: if(m->type==T_XM) m->pdelay=l?l+1:0; else if(m->type==T_MOD){ if(l) m->pdelay=l+1; } else if(!m->pdelay) m->pdelay=l+1; break; case 0xF:c->macro=l;break; }
+        case 0xE: if(m->type==T_XM) m->pdelay=l?l+1:0; else if(m->type==T_MOD){ if(l) m->pdelay=l+1; } else if(!m->pdelay&&(l||m->type==T_IT)) m->pdelay=l+1; break; case 0xF:c->macro=l;break; }
     if(h==0xC&&t==(l||pt?l:1)){ if(pt){ c->vol=0; c->tremoff=0; } else if(l||m->type==T_IT){ quiet(m,c); c->cutd=1; } }
 }
 static void retrig(M*m,Chan*c){
@@ -340,7 +340,7 @@ static void retrig(M*m,Chan*c){
 }
 static int rvol(int h,int v){ static const int8_t A[16]={0,-1,-2,-4,-8,-16,0,0,0,1,2,4,8,16,0,0}; return clampi(h==6?v*2/3:h==7?v/2:h==14?v*3/2:h==15?v*2:v+A[h],0,64); }
 static void fx_tick(M*m,Chan*c,Cell*x,int t,int rep){
-    Voice*v=fg(m,c); int p=x->pr,it=m->type==T_IT,xm=m->type==T_XM,s3=m->type==T_S3M,t0=t==0&&(!rep||it||(m->type==T_MOD&&x->fx!='c')); c->dvib=0;c->dtre=0;c->darp=0;c->dpan=0; if(!xm)c->tremoff=0;
+    Voice*v=fg(m,c); int p=x->pr,it=m->type==T_IT,xm=m->type==T_XM,s3=m->type==T_S3M,t0=t==0&&(!rep||it||s3||(m->type==T_MOD&&x->fx!='c')); c->dvib=0;c->dtre=0;c->darp=0;c->dpan=0; if(!xm)c->tremoff=0;
     if(s3&&x->fx&&strchr("DEFIJKLQRS",x->fx)){ if(p)c->last=p; else p=c->last; }
     /* volume column */
     int a=x->va,ov=c->vol;
@@ -350,7 +350,7 @@ static void fx_tick(M*m,Chan*c,Cell*x,int t,int rep){
         case V_UP: if(t0&&it) mem(&c->mvc,a); if(!t0) c->vol+=it?c->mvc:a; break; case V_DN: if(t0&&it) mem(&c->mvc,a); if(!t0) c->vol-=it?c->mvc:a; break;
         case V_PUP: if(t0) mem(&c->mporta,a*4); if(!t0&&v) v->P=slide(m,v->P,4*c->mporta); break; case V_PDN: if(t0) mem(&c->mporta,a*4); if(!t0&&v) v->P=slide(m,v->P,-4*c->mporta); break;
         case V_TONE: { static const uint8_t T[10]={0,1,4,8,16,32,64,96,128,255}; uint8_t*g=it&&m->compatG?&c->gspd:it?&c->mporta:&c->gspd; if(t0) mem(g,it?T[a>9?9:a]:a*16); else toneto(m,c,v,4**g); break; }
-        case V_VIB: if(t0) { if(a) c->mvib=a; } if(!it||!x->fx||!strchr("HUK",x->fx)) vib(m,c,c->mvsp,c->mvib,t0,0); break; case V_VSPD: if(t0&&a) c->mvsp=a; break;
+        case V_VIB: if(t0) { if(a) c->mvib=a; } vib(m,c,c->mvsp,c->mvib,t0,0); break; case V_VSPD: if(t0&&a) c->mvsp=a; break;
         case V_PANL: if(!t0) { c->pan-=a/4.f; if(!a||c->pan<0) c->pan=0; } break; case V_PANR: if(!t0) { c->pan+=a/4.f; if(c->pan>64) c->pan=64; } break; }
     c->vol=clampi(c->vol,0,64); if(c->vol!=ov) c->tremoff=0;
     switch(x->fx){
@@ -359,15 +359,15 @@ static void fx_tick(M*m,Chan*c,Cell*x,int t,int rep){
         case 'D': if(it) p=mem(&c->mvol,p); vslide(m,c,p,t0); break;
         case 'E': if(it) p=mem(&c->mporta,p); porta(m,v,p,t0,0); break; case 'F': if(it) p=mem(&c->mporta,p); porta(m,v,p,t0,1); break;
         case 'G': { uint8_t*g=it&&!m->compatG?&c->mporta:&c->gspd; if(t0) mem(g,p); else toneto(m,c,v,4**g); break; }
-        case 'H': case 'U': if(t0){ if(p>>4)c->mvsp=p>>4; if(p&15)c->mvib=p&15; } vib(m,c,c->mvsp,c->mvib,t0,x->fx=='U'); break;
+        case 'H': case 'U': if(t0){ if(p>>4)c->mvsp=p>>4; if(p&15)c->mvib=p&15; if(it&&x->vc==V_VIB&&a) c->mvib=a; } vib(m,c,c->mvsp,c->mvib,t0,x->fx=='U'); break;
         case 'I': if(xm){ p=mem(&c->mtrem,p); if(!t0){ if(c->tremc--==0){ c->trems^=1; c->tremc=c->trems?p>>4:p&15; } c->tremoff=!c->trems; } break; }
-            { if(it) p=mem(&c->mtrem,p); int on=(p>>4)+(m->oldfx),of=(p&15)+(m->oldfx); if(on<1)on=1; if(of<1)of=1; c->tremoff=(c->tremc%(on+of))>=on; c->tremc=(c->tremc+1)%(on+of); break; }
+            { if(it) p=mem(&c->mtrem,p); int on=(p>>4)+(m->oldfx),of=(p&15)+(m->oldfx); if(c->tremc>1) c->tremc--; else { c->trems^=1; c->tremc=c->trems?on:of; } c->tremoff=!c->trems; break; }
         case 'J': if(it) p=mem(&c->marp,p); { int k=t%3; if(xm){ int n=m->spd-t; k=!t&&!rep?0:n<16?n%3:n==16?0:2; } c->darp=k==0?0:k==1?p>>4:p&15; } break;
-        case 'K': if(it) p=mem(&c->mvol,p); vib(m,c,c->mvsp,c->mvib,t0,0); if(s3&&(p&15)&&p>>4) break; vslide(m,c,p,t0); break;
-        case 'L': if(it) p=mem(&c->mvol,p); if(!t0) toneto(m,c,v,4*(it&&!m->compatG?c->mporta:c->gspd)); if(s3&&(p&15)&&p>>4) break; vslide(m,c,p,t0); break;
+        case 'K': if(it) p=mem(&c->mvol,p); vib(m,c,c->mvsp,c->mvib,t0,0); if(s3){ if(!t0&&(p<16||!(p&15))) vslide(m,c,p,0); break; } vslide(m,c,p,t0); break;
+        case 'L': if(it) p=mem(&c->mvol,p); if(!t0) toneto(m,c,v,4*(it&&!m->compatG?c->mporta:c->gspd)); if(s3){ if(!t0&&(p<16||!(p&15))) vslide(m,c,p,0); break; } vslide(m,c,p,t0); break;
         case 'M': if(t0&&p<=64) { c->cvol=p; if(v)v->cvol=p; } break;
         case 'N': p=mem(&c->mchv,p); { int o=c->vol; c->vol=c->cvol; vslide(m,c,p,t0); c->cvol=c->vol; c->vol=o; if(v)v->cvol=c->cvol; } break;
-        case 'O': if(!t0) break; p=mem(&c->moff,p); { int hit=x->note&&x->note<=120&&v&&v->fresh; int64_t q=p*256+(int64_t)(it?c->hoff:0)*65536;
+        case 'O': if(!t0) break; p=mem(&c->moff,p); { int hit=x->note&&x->note<=120&&v&&(v->fresh||it); int64_t q=p*256+(int64_t)(it?c->hoff:0)*65536;
             if(m->type==T_MOD){ c->soff+=p*256; if(hit){ v->pos=(int64_t)c->soff<<32; if(c->soff>=v->s->len){ if(v->s->loop) v->pos=(int64_t)v->s->ls<<32; else v->pos=(int64_t)v->s->len<<32; } c->soff+=p*256; } if(c->soff>1<<20) c->soff=1<<20; break; }
             if(!hit) break; int L=v->s->loop?v->s->le:v->s->len; if(s3){ c->soff=(int)q; if(q>=L){ if(v->s->loop) q=v->s->ls+(q-v->s->ls)%(v->s->le-v->s->ls); else { quiet(m,c); break; } } }
             else if(q>=v->s->len){ if(it) q=m->oldfx?v->s->len-1:0; else { quiet(m,c); break; } } v->pos=q<<32; } break;
@@ -375,7 +375,7 @@ static void fx_tick(M*m,Chan*c,Cell*x,int t,int rep){
         case 'q': if(p>>4) c->mret=(c->mret&15)|(p&0xF0); if(p&15) c->mret=(c->mret&0xF0)|(p&15); if(t0&&!rep&&x->vc) break; if(++c->retc>=(c->mret&15)){ c->retc=0; int w=c->vol; w=rvol(c->mret>>4,w); retrig(m,c); c->vol=x->vc==V_VOL?a:w; c->tremoff=0; if(x->vc==V_PAN)c->pan=a; } break;
         case 'Q': if(!s3) p=mem(&c->mret,p); { int l=p&15; if(!l)l=1; if(s3){ if(t0&&x->note&&x->note<=120) c->retc=0; if(c->retc>=l){ retrig(m,c); c->retc=0; c->vol=rvol(p>>4,c->vol); } c->retc++; break; } if(t0&&x->note&&x->note<=120) c->retc=l; else if(--c->retc>l||c->retc<=0||c->retc>200){ c->retc=l; retrig(m,c); c->vol=rvol(p>>4,c->vol); } } break;
         case 'r': if(xm){ if(p?t&&t%p==0:t0&&!rep){ if(c->note){ xm_note(m,c,c->note); revive(m,c,fg(m,c)); } } } else if(p&&t%p==0&&!(t==0&&!rep&&x->note)) retrig(m,c); break;
-        case 'R': if(t0){ if(p>>4)c->mtrs=p>>4; if(p&15)c->mtre=p&15; } if(it||!t0){ float w=it?wave(m,c->trew,c->trep):-wave(m,c->trew,c->trep); if(!it&&(c->trew&3)==1){ int q=c->trep&127; w=(c->vibp&128?-1:1)*(c->trep&128?127-q:q)/64.f/2; if((c->trep&128)&&!(c->vibp&128)) w=fabsf(w); } c->dtre=(int)lrintf(w*c->mtre*(it?2:4)); if(!it||!(m->oldfx&&t0)) c->trep+=c->mtrs*4; } break;
+        case 'R': if(t0){ if(p>>4)c->mtrs=p>>4; if(p&15)c->mtre=p&15; } if(it||!t0){ float w=it?wave(m,c->trew,c->trep+((c->trew+1)&2?128:0)):-wave(m,c->trew,c->trep); if(!it&&(c->trew&3)==1){ int q=c->trep&127; w=(c->vibp&128?-1:1)*(c->trep&128?127-q:q)/64.f/2; if((c->trep&128)&&!(c->vibp&128)) w=fabsf(w); } c->dtre=(int)lrintf(w*c->mtre*(it?2:4)); if(!it||!(m->oldfx&&t0)) c->trep+=c->mtrs*4; } break;
         case 'S': if(it&&t==0){ if(p)c->mS=p; } if(it)p=c->mS; sfx(m,c,p,t,rep); break;
         case 'T': if(it){ p=mem(&c->mtmp,p); if(p>=32){ if(t0)m->tmp=p; } else if(!t0){ m->tmp+=p&16?p&15:-(p&15); m->tmp=clampi(m->tmp,32,255); } } else if(t0&&p>=32) m->tmp=p; break;
         case 'V': if(t0){ if(it){ if(p<=128) m->gv=p; } else if(s3){ if(p<=64)m->gv=p*2; } else m->gv=p; } break;
@@ -395,7 +395,7 @@ static void fx_tick(M*m,Chan*c,Cell*x,int t,int rep){
         case 'c': if(t0){ c->vol=p; c->tremoff=0; } break; case 'k': if(t==p&&v) keyoff(m,v); break; case 'l': if(t0&&v&&v->i){ v->e[0].t=p; if(v->i->e[0].sus) v->e[1].t=p; } break;
         case 'p': p=mem(&c->mpan,p); if(!t0){ c->pan+=(p>>4?p>>4:-(p&15))/4.f; if(c->pan<0)c->pan=0; if(c->pan>64)c->pan=64; } break;
     }
-    if(v&&!m->linear&&m->pmin){ if(v->P<m->pmin) v->P=m->pmin; if(v->P>m->pmax) v->P=m->pmax; }
+    if(s3&&m->pmin==64){ if(v&&v->P<1) quiet(m,c); } else if(v&&!m->linear&&m->pmin){ if(v->P<m->pmin) v->P=m->pmin; if(v->P>m->pmax) v->P=m->pmax; }
 }
 static void loopseen(M*m,int a,int b){ m->lj=1; for(int i=a;i<=b&&i<256;i++) m->seen[m->o&255][i>>3]&=(uint8_t)~(1<<(i&7)); }
 static int rowsof(M*m,int o){ int p=o<m->nord?m->ord[o]:255; return p<m->npat?m->pat[p].rows:64; }
@@ -529,10 +529,10 @@ static void voices(M*m,int n){                                      /* one tick 
 static void reset(M*m){
     memset(m->ch,0,sizeof m->ch); memset(m->v,0,sizeof m->v); memset(m->seen,0,sizeof m->seen);
     for(int i=0;i<m->nch;i++){ Chan*c=m->ch+i; c->v=-1; c->pan=m->cpan[i]==100?32:m->cpan[i]; c->surr=m->cpan[i]==100; c->cvol=m->cvol[i]; c->cut=127; c->act=255; c->ft=-1; if(m->type==T_IT) c->note=1; }
-    m->nh=m->lj=m->brkf=m->brow=m->posj=0; m->tplain=-1; m->o=m->r=m->tick=m->pdelay=m->prow=m->ended=m->loops=0; m->jmp=m->loopr=-1; m->spd=m->spd0?m->spd0:6; m->tmp=m->tmp0<1?125:m->tmp0; m->gv=m->gv0; m->left=0; m->at=0; m->rng=1; m->rem=0;
+    m->nh=m->lj=m->brkf=m->brow=m->posj=0; m->tplain=-1; m->o=m->r=m->tick=m->pdelay=m->prow=m->ended=m->loops=0; m->jmp=m->loopr=-1; m->spd=m->spd0?m->spd0:6; m->tmp=m->tmpa=m->tmp0<1?125:m->tmp0; m->gv=m->gv0; m->left=0; m->at=0; m->rng=1; m->rem=0;
 }
 static int step(M*m){                                                /* advance one tick, returns its frame count */
-    tick(m); double x=RATE*2.5/(m->tmp<20?20:m->tmp)+m->rem; int n=(int)x; m->rem=x-n;
+    tick(m); int bpm=m->type==T_MOD?m->tmpa:m->tmp; m->tmpa=m->tmp; double x=RATE*2.5/(bpm<20?20:bpm)+m->rem;   /* the CIA timer latches a new tempo one tick late */ int n=(int)x; m->rem=x-n;
 #ifdef REFTICK
     m->rem=0;                                    /* test builds only: match libopenmpt's truncated ticks */
 #endif
