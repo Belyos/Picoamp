@@ -18,7 +18,7 @@ I still use Winamp on my desktop and wanted something like it on my phone. Picoa
 - MP3, FLAC, Ogg Vorbis and WAV, gapless for MP3
 - IT, XM, S3M, MOD, STM, STX, MTM and 669 modules, zipped ones too. It also opens Unreal `.umx` files.
 - Winamp 2 skins (`.wsz`). Paste a link from the [Winamp Skin Museum](https://skins.webamp.org) and the app downloads the skin.
-- A superscope you can edit while the music plays
+- A superscope with a small code editor. You can also draw a line and get the formula for it.
 - AVS presets (`.avs`, or a ZIP full of them). About 50 effects work.
 - Modules from The Mod Archive: share the link to Picoamp. Searching in the app needs your own API key.
 - 10-band equalizer
@@ -46,6 +46,14 @@ It takes the same kind of code as the superscope in AVS. When a module is playin
 | `fade`, `zoom`, `rot`, `dx`, `dy` | how the previous frame is faded and moved |
 
 With an MP3 the channel functions return eight frequency bands, so the same scopes still move.
+
+<img src="docs/editor.png" width="260" align="right" alt="The scope editor with a ring above the code">
+
+The editor compiles while you type and marks the first mistake. A bar above the keyboard completes names and explains them. If the cursor is on a variable you see its current value.
+
+Numbers can be dragged sideways, which is easier than typing on a phone. The pencil button lets you draw one line with your finger. Picoamp turns it into a sum of cosines and writes the code for you.
+
+<br clear="right">
 
 ## Install
 

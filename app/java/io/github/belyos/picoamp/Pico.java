@@ -37,7 +37,7 @@ final class Pico {
         for (int i = 0; i <= a.length(); i++) for (int j = 0; j <= b.length(); j++) { if (i == 0 || j == 0) { d[i][j] = i + j; continue; } int e = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1; d[i][j] = Math.min(Math.min(d[i - 1][j], d[i][j - 1]) + 1, d[i - 1][j - 1] + e); if (i > 1 && j > 1 && a.charAt(i - 1) == b.charAt(j - 2) && a.charAt(i - 2) == b.charAt(j - 1)) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1); }
         return d[a.length()][b.length()];
     }
-    String nearest(String w, boolean call, Set<String> vars) { String r = null; int m = w.length() < 4 ? 2 : 3; ArrayList<String> l = new ArrayList<>(help.keySet()); if (!call) l.addAll(0, vars); for (String h : l) { if (fn(h) != call || h.equals(w)) continue; int d = dist(w, h); if (d < m) { m = d; r = h; } } return r; }
+    String nearest(String w, boolean call, Set<String> vars) { String r = null; int m = w.length() < 4 ? 2 : 3; ArrayList<String> l = new ArrayList<>(help.keySet()); if (!call) l.addAll(0, vars); for (String h : l) { if (fn(h) != call || h.equals(w)) continue; int d = dist(w, h) + (w.charAt(0) == h.charAt(0) ? 0 : 1); if (d < m) { m = d; r = h; } } return r; }
 
     /** Completions for the word left of the cursor. */
     List<String> complete(String w, Set<String> vars) { ArrayList<String> r = new ArrayList<>(); if (w.isEmpty()) return r; for (String v : vars) if (v.startsWith(w) && !v.equals(w) && !help.containsKey(v)) r.add(v); for (String h : help.keySet()) if (h.startsWith(w) && (!h.equals(w) || fn(h))) r.add(h); if (r.isEmpty() && w.length() > 2) for (String h : help.keySet()) if (h.contains(w) && !h.equals(w)) r.add(h); return r; }

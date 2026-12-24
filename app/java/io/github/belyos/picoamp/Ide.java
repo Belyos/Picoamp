@@ -31,6 +31,7 @@ final class Ide extends LinearLayout {
     }
     private TextView key(String s, OnClickListener l) { TextView t = new TextView(getContext()); t.setText(s); t.setGravity(Gravity.CENTER); t.setTextColor(WHITE); t.setTextSize(s.length() == 1 ? 19 : 13); t.setTypeface(Typeface.MONOSPACE); TypedValue v = new TypedValue(); getContext().getTheme().resolveAttribute(android.R.attr.selectableItemBackground, v, true); t.setBackgroundResource(v.resourceId); t.setOnClickListener(l); return t; }
     private static final class TypedValue extends android.util.TypedValue { }
+    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); post(this::info); }
     void hideKeys() { getContext().getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(getWindowToken(), 0); }
     void named(String n) { name = n; info(); }
 
