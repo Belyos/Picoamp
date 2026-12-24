@@ -37,7 +37,7 @@ final class Pico {
         for (int i = 0; i <= a.length(); i++) for (int j = 0; j <= b.length(); j++) { if (i == 0 || j == 0) { d[i][j] = i + j; continue; } int e = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1; d[i][j] = Math.min(Math.min(d[i - 1][j], d[i][j - 1]) + 1, d[i - 1][j - 1] + e); if (i > 1 && j > 1 && a.charAt(i - 1) == b.charAt(j - 2) && a.charAt(i - 2) == b.charAt(j - 1)) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1); }
         return d[a.length()][b.length()];
     }
-    String nearest(String w, boolean call, Set<String> vars) { String r = null; int m = w.length() < 4 ? 2 : 3; ArrayList<String> l = new ArrayList<>(help.keySet()); if (!call) l.addAll(0, vars); for (String h : l) { if (fn(h) != call || h.equals(w)) continue; int d = dist(w, h) + (w.charAt(0) == h.charAt(0) ? 0 : 1); if (d < m) { m = d; r = h; } } return r; }
+    String nearest(String w, boolean call, Set<String> vars) { String r = null; int m = w.length() < 4 ? 2 : 3; ArrayList<String> l = new ArrayList<>(help.keySet()); if (!call) l.addAll(0, vars); for (String h : l) { if (fn(h) != call || h.equals(w)) continue; int d = dist(w, h) + (w.charAt(0) == h.charAt(0) ? 0 : 1); if (d < m) { m = d; r = h; } } return r == null && !call ? nearest(w, true, vars) : r; }
 
     /** Completions for the word left of the cursor. */
     List<String> complete(String w, Set<String> vars) { ArrayList<String> r = new ArrayList<>(); if (w.isEmpty()) return r; for (String v : vars) if (v.startsWith(w) && !v.equals(w) && !help.containsKey(v)) r.add(v); for (String h : help.keySet()) if (h.startsWith(w) && (!h.equals(w) || fn(h))) r.add(h); if (r.isEmpty() && w.length() > 2) for (String h : help.keySet()) if (h.contains(w) && !h.equals(w)) r.add(h); return r; }
@@ -61,6 +61,6 @@ final class Pico {
         int N = v.length, K = 48; double[] c = new double[K]; for (int k = 0; k < K; k++) { for (int i = 0; i < N; i++) c[k] += v[i] * Math.cos(Math.PI * k * (i + .5) / N); c[k] *= (k == 0 ? 1. : 2.) / N; }
         /* biggest first until the line is close enough, then write them in order */
         Integer[] o = new Integer[K - 1]; for (int k = 1; k < K; k++) o[k - 1] = k; Arrays.sort(o, (a, b) -> Double.compare(Math.abs(c[b]), Math.abs(c[a]))); double e = 0; for (int k = 1; k < K; k++) e += c[k] * c[k] / 2; TreeSet<Integer> use = new TreeSet<>(); for (int k : o) { if (Math.sqrt(Math.max(0, e)) < .006 || Math.abs(c[k]) < .002) break; use.add(k); e -= c[k] * c[k] / 2; }
-        StringBuilder b = new StringBuilder(String.format(Locale.ROOT, "%.3f", c[0])); int w = 0; for (int k : use) { b.append(c[k] < 0 ? "-" : "+").append(String.format(Locale.ROOT, "%.3f", Math.abs(c[k]))).append(k == 1 ? "*cos(p)" : "*cos(p*" + k + ")"); if (++w % 3 == 0) b.append("\n "); } return b.toString().trim();
+        StringBuilder b = new StringBuilder(String.format(Locale.ROOT, "%.3f", c[0])); int w = b.length() + 2; for (int k : use) { String t = (c[k] < 0 ? "-" : "+") + String.format(Locale.ROOT, "%.3f", Math.abs(c[k])) + (k == 1 ? "*cos(p)" : "*cos(p*" + k + ")"); if (w + t.length() > 34) { b.append('\n'); w = 0; } b.append(t); w += t.length(); } return b.toString();
     }
 }

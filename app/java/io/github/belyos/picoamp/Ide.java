@@ -16,7 +16,7 @@ import java.util.*;
 final class Ide extends LinearLayout {
     static final int MINT = 0xFF6EFFBE, PINK = 0xFFFF7A9A, GOLD = 0xFFFFC454, GREY = 0xFF8A84A8, WHITE = 0xFFE8E4FF; private static final int[] ORDER = {3, 1, 2, 0};
     interface Host { void save(); void close(); void redraw(); }
-    String[] code; boolean draw; private final Host host; private static Pico pico; private final float dp; private final TextView st; private final Ed ed; private final LinearLayout chips; private final HorizontalScrollView bar; private final TextView[] tab = new TextView[4]; private final TextView pen;
+    static String[] saved; String[] code; boolean draw; private final Host host; private static Pico pico; private final float dp; private final TextView st; private final Ed ed; private final LinearLayout chips; private final HorizontalScrollView bar; private final TextView[] tab = new TextView[4]; private final TextView pen;
     private int sec = 3; private boolean mute; private TreeSet<String> vars = new TreeSet<>(); private final ArrayDeque<String[]> undo = new ArrayDeque<>(); private long undoAt; private String name, watch; private int errSec = -1, errAt; private String errText; private Pico.Tok warn;
     private float[] px = new float[4096], py = new float[4096]; private int pn; private final Path path = new Path();
 
@@ -65,7 +65,7 @@ final class Ide extends LinearLayout {
         if (draw) { say(getContext().getString(R.string.drawhint), MINT); return; }
         String f = fix(); if (errSec >= 0) { String m = warn != null ? Pico.SEC[errSec] + ": " + warn.s + " " + getContext().getString(R.string.unset) : errText; say(m + (f != null ? "\n" + getContext().getString(R.string.meant) + " " + f + "?" : ""), warn != null ? GOLD : PINK); return; }
         String w = full(); String[] h = pico.help.get(w); boolean var = !w.isEmpty() && !pico.fn(w); if (var && (h != null || vars.contains(w))) { watch = w; tick.run(); return; } if (h != null) { say(h[0] + "\n" + h[1], WHITE); return; }
-        say("\u2713 " + name + "\n" + getContext().getString(R.string.idehint), MINT);
+        say(name + (Arrays.equals(code, saved) ? "" : " \u00B7 " + getContext().getString(R.string.unsaved)) + "\n" + getContext().getString(R.string.idehint), MINT);
     }
     private void say(String s, int c) { st.setText(s); st.setTextColor(c); }
     private final Runnable tick = new Runnable() { @Override public void run() { if (watch == null || getParent() == null) return; double x = N.scopevar(watch); String[] h = pico.help.get(watch); int n = (int) Math.max(0, Math.min(16, Math.abs(x) * 16)); StringBuilder b = new StringBuilder(watch).append(" = ").append(String.format(Locale.ROOT, Math.abs(x) < 100 ? "%.3f  " : "%.0f  ", x)); if (Math.abs(x) <= 1.5) for (int i = 0; i < n; i++) b.append('\u2588'); say(b + "\n" + (h != null ? h[1] : ""), WHITE); postDelayed(this, 80); } };

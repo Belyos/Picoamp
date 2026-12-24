@@ -89,7 +89,7 @@ public final class Main extends Activity {
         byte[] b = null; File f = new File(sdir(), n); try { if (f.isFile()) b = Files.readAllBytes(f.toPath()); else try (InputStream in = getAssets().open("scopes/" + n)) { b = slurp(in); } } catch (IOException e) { }
         if (b == null) { if (!show) return; toast(n); return; }
         if (n.endsWith(".avs")) { String er = N.loadavs(b); if (er != null && er.startsWith("!")) { toast(getString(R.string.badavs)); return; } scopeName = n; code = null; P.sp().edit().putString("scope", n).apply(); if (show) { v.hint(); if (er != null && !er.isEmpty()) toast(getString(R.string.partavs) + " " + er); } return; }
-        String[] c = new String(b, java.nio.charset.StandardCharsets.UTF_8).split("\u0001", -1); code = new String[]{"", "", "", ""}; System.arraycopy(c, 0, code, 0, Math.min(4, c.length)); scopeName = n; String er = N.setscope(enc(code), false); if (er != null) toast(er); P.sp().edit().putString("scope", n).apply(); if (show) v.hint();
+        String[] c = new String(b, java.nio.charset.StandardCharsets.UTF_8).split("\u0001", -1); code = new String[]{"", "", "", ""}; System.arraycopy(c, 0, code, 0, Math.min(4, c.length)); Ide.saved = code.clone(); scopeName = n; String er = N.setscope(enc(code), false); if (er != null) toast(er); P.sp().edit().putString("scope", n).apply(); if (show) v.hint();
     }
     /** Sort out what was handed over by looking inside: skin, preset, preset pack or music. */
     private void imp(List<Uri> us) {
@@ -107,7 +107,7 @@ public final class Main extends Activity {
     private void setScope(boolean on) { scopeOn = on; P.sp().edit().putBoolean("scopeOn", on).apply(); if (on) { N.getprefs(P.prefs); if (P.prefs[5] <= 0) { P.prefs[5] = 1; N.prefs(P.prefs); } v.hint(); } v.refresh(); }
     private void toggleScope() { setScope(!scopeOn); }
     private void scopes() {
-        ArrayList<String> l = scopeList(); l.add(0, getString(R.string.newscope)); l.add(1, getString(R.string.loadavs)); l.add(2, getString(R.string.moreavs)); AlertDialog d = dlg().setTitle("Superscope").setItems(l.toArray(new String[0]), (x, w) -> { if (!scopeOn) setScope(true); if (w == 0) { code = new String[]{"n=200;", "", "", "x=i*2-1; y=v;"}; N.setscope(enc(code), false); scopeName = getString(R.string.newscope); edit(); } else if (w == 1) pick(AVS); else if (w == 2) web("https://winampheritage.com/"); else pickScope(l.get(w), true); }).create();
+        ArrayList<String> l = scopeList(); l.add(0, getString(R.string.newscope)); l.add(1, getString(R.string.loadavs)); l.add(2, getString(R.string.moreavs)); AlertDialog d = dlg().setTitle("Superscope").setItems(l.toArray(new String[0]), (x, w) -> { if (!scopeOn) setScope(true); if (w == 0) { Ide.saved = null; code = new String[]{"n=200;", "", "", "x=i*2-1; y=v;"}; N.setscope(enc(code), false); scopeName = getString(R.string.newscope); edit(); } else if (w == 1) pick(AVS); else if (w == 2) web("https://winampheritage.com/"); else pickScope(l.get(w), true); }).create();
         d.show(); d.getListView().setOnItemLongClickListener((a, x, w, id) -> { File f = new File(sdir(), l.get(w)); if (w < 3 || !f.isFile()) return false; f.delete(); toast(getString(R.string.deleted) + " " + l.get(w)); d.dismiss(); return true; });
     }
     @SuppressWarnings("deprecation") private void full(boolean on) {
@@ -127,7 +127,7 @@ public final class Main extends Activity {
     private void save() {
         if (ed != null) code = ed.code;
         EditText n = new EditText(new ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)); n.setSingleLine(); n.setText(scopeName.replaceAll("^\\d\\d ", "")); n.selectAll();
-        dlg().setTitle(R.string.save).setView(n).setPositiveButton(android.R.string.ok, (d, w) -> { String s = n.getText().toString().trim().replaceAll("[^\\p{L}\\p{N} _-]", "_"); if (s.isEmpty()) return; if (s.length() > 60) s = s.substring(0, 60); try { Files.write(new File(sdir(), s).toPath(), String.join("\u0001", code).getBytes(java.nio.charset.StandardCharsets.UTF_8)); scopeName = s; P.sp().edit().putString("scope", s).apply(); if (ed != null) ed.named(s); } catch (IOException e) { toast(e.toString()); } }).setNegativeButton(android.R.string.cancel, null).show();
+        dlg().setTitle(R.string.save).setView(n).setPositiveButton(android.R.string.ok, (d, w) -> { String s = n.getText().toString().trim().replaceAll("[^\\p{L}\\p{N} _-]", "_"); if (s.isEmpty()) return; if (s.length() > 60) s = s.substring(0, 60); try { Files.write(new File(sdir(), s).toPath(), String.join("\u0001", code).getBytes(java.nio.charset.StandardCharsets.UTF_8)); Ide.saved = code.clone(); scopeName = s; P.sp().edit().putString("scope", s).apply(); if (ed != null) ed.named(s); } catch (IOException e) { toast(e.toString()); } }).setNegativeButton(android.R.string.cancel, null).show();
     }
     private void closeEditor() { code = ed.code; getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0); root.removeView(ed); ed = null; full(fullBefore); }
     @SuppressWarnings("deprecation") private void insets() {
