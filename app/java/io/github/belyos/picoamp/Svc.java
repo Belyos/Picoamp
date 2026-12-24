@@ -47,7 +47,7 @@ public final class Svc extends Service {
     /** The skin as album cover: Android takes the colours of its media card from it. */
     private android.graphics.Bitmap cover() {
         if (!Main.skinned) return null; android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(Main.W, 420, android.graphics.Bitmap.Config.ARGB_8888), c = android.graphics.Bitmap.createBitmap(Main.W * 2, 232, android.graphics.Bitmap.Config.ARGB_8888);
-        N.draw(b, 420, 0, 2); /* 2: a still picture, so the time does not blink */ android.graphics.Rect r = new android.graphics.Rect(0, 0, Main.W, 116), d = new android.graphics.Rect(0, 0, Main.W * 2, 232); new android.graphics.Canvas(c).drawBitmap(b, r, d, null); return c;
+        N.draw(b, 420, 0, 2); /* 2: a still picture, so leave the time out */ android.graphics.Rect r = new android.graphics.Rect(0, 0, Main.W, 116), d = new android.graphics.Rect(0, 0, Main.W * 2, 232); new android.graphics.Canvas(c).drawBitmap(b, r, d, null); return c;
     }
     private void show() {
         P.Item it = P.item(); boolean on = P.state == 1; String t = it == null ? "Picoamp" : it.label(), sub = P.inf == null ? "" : P.inf[1]; int k = t.indexOf(" - "); String ar = k > 0 ? t.substring(0, k) : sub, ti = k > 0 ? t.substring(k + 3) : t;

@@ -12,7 +12,7 @@ typedef struct {
     int kbps, khz, ch, shuffle, repeat, eqwin, plwin, eqon, remain, vis;
     float vol, bal, eq[11];         /* 0..1, -1..1, -12..12 dB, [0]=preamp */
     char title[400];
-    float scroll, thumb;            /* playlist scroll 0..1 */
+    float scroll, thumb; int still;            /* playlist scroll 0..1 */
     float wave[1024];               /* mono samples currently audible */
     int64_t now;                    /* ms clock */
     double val;                     /* payload of last event */
