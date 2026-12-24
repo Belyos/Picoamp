@@ -90,8 +90,8 @@ static void f_dm(Avs*a,E*e){ enum{ W_,H_,B_,X,Y,D,R,AL }; double*v=e->x->V; v[AL
     for(int j=0;j<=ny;j++) for(int i=0;i<=nx;i++,n++){ double x=(double)(i*w/nx)-cx,y=(double)(j*h/ny)-cy; v[X]=x/cx; v[Y]=y/cy; v[D]=sqrt(x*x+y*y)/md; v[R]=atan2(y,x)+PI/2; ex_run(e->x,3);
         if(rect){ fx[n]=(v[X]+1)*cx; fy[n]=(v[Y]+1)*cy; } else { double q=v[R]-PI/2,d=v[D]*md; fx[n]=cx+cos(q)*d; fy[n]=cy+sin(q)*d; } double q=v[AL]; g[n].a=q>0?q<1?(int)(q*65536):65536:0; }
     if(wrap){ ox=fx[mid]-pmod(fx[mid],w-1); oy=fy[mid]-pmod(fy[mid],h-1); } for(int i=0;i<n;i++){ g[i].x=fix(fx[i]-ox); g[i].y=fix(fy[i]-oy); }
-    if(p[7]){ if(src!=a->fb) for(int j=0;j<=ny;j++) for(int i=0;i<=nx;i++){ g[j*(nx+1)+i].x=(i*w/nx)<<16; g[j*(nx+1)+i].y=(j*h/ny)<<16; } else if(!p[4]) return; }
-    grid(src,a->fb,a->tmp,w,h,g,nx,ny,p[0],p[7]?EDGE:wrap?WRAP:EDGE,p[4]); swp(a); }
+    if(p[7]){ if(src!=a->fb) for(int j=0;j<=ny;j++) for(int i=0;i<=nx;i++){ g[j*(nx+1)+i].x=(i*w/nx)<<16; g[j*(nx+1)+i].y=(j*h/ny)<<16; } else return; }                      /* alpha only always blends, presets rely on it */
+    grid(src,a->fb,a->tmp,w,h,g,nx,ny,p[0],p[7]?EDGE:wrap?WRAP:EDGE,p[4]||p[7]); swp(a); }
 
 /* built-in Movement choices, expressed in our own expression language; '*' first = x/y mode, '~' = wraps */
 static const char*const MV[24]={0,0,"*~x=x+1/16","r=r+.1-.2*d;d=.96*d","d=d*.99*(1+cos(r)/32);r=r+.03*sin(4*$PI*d)","d=d*(.94+.06*cos(32*r))","d=d*(1.01+.04*cos(4*r));r=r+.03*sin(4*$PI*d)",0,"r=r+.1*sin(5*$PI*d)",

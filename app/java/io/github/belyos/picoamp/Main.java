@@ -2,6 +2,9 @@ package io.github.belyos.picoamp;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
+import android.app.PictureInPictureParams;
+import android.app.RemoteAction;
 import android.content.*;
 import android.graphics.*;
 import android.net.Uri;
@@ -22,7 +25,7 @@ import java.util.regex.Pattern;
 public final class Main extends Activity {
     static final int FILES = 1, TREE = 2, SKIN = 3, AVS = 4, EXPORT = 5, W = 275, MAXSKIN = 16 << 20; static final String MUSEUM = "https://skins.webamp.org/";
     static final int PREV = 1, PLAY = 2, PAUSE = 3, STOP = 4, NEXT = 5, OPEN = 6, SHUF = 7, REP = 8, PLWIN = 10, SEEK = 11, MENU = 14, MIN = 18, CLOSE = 19, PRESET = 20, ADD = 21, LOGO = 22;
-    private static boolean skinned; private V v; private final Arch arch = new Arch(this); private LinearLayout root; private Ide ed; private Fx fx; private Tree tree; private Tree.Node node; private byte[] avsNow, avsSaved; private boolean scopeOn, full; private String scopeName = ""; private String[] code = {"", "", "", ""}; private Object backCb;
+    static boolean skinned; private boolean mini; private int miniState; private V v; private final Arch arch = new Arch(this); private LinearLayout root; private Ide ed; private Fx fx; private Tree tree; private Tree.Node node; private byte[] avsNow, avsSaved; private boolean scopeOn, full; private String scopeName = ""; private String[] code = {"", "", "", ""}; private Object backCb;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); P.init(this);
@@ -32,6 +35,17 @@ public final class Main extends Activity {
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); handle(i); }
     @Override protected void onStart() { super.onStart(); P.ui = v::refresh; v.reveal(); v.refresh(); }
     @Override protected void onStop() { super.onStop(); P.ui = null; P.save(); }
+
+    /* ---- floating window: the player part of the skin, 275 x 116 just fits into what Android allows ---- */
+    private boolean shrink() {
+        if (P.state == 0 || !getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return false; mini = true; boolean ok = false; try { ok = enterPictureInPictureMode(miniLook()); } catch (RuntimeException e) { } if (!ok) mini = false; return ok;
+    }
+    private PictureInPictureParams miniLook() {
+        miniState = P.state; boolean on = P.state == 1; ArrayList<RemoteAction> l = new ArrayList<>(); l.add(knob(android.R.drawable.ic_media_previous, R.string.prev, "prev")); l.add(knob(on ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play, on ? R.string.pause : R.string.play, "pp")); l.add(knob(android.R.drawable.ic_media_next, R.string.next, "next"));
+        return new PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(W, 116)).setSourceRectHint(new Rect(v.ox, v.oy, v.ox + Math.round(W * v.S), v.oy + Math.round(116 * v.S))).setActions(l).build();
+    }
+    private RemoteAction knob(int icon, int text, String act) { return new RemoteAction(android.graphics.drawable.Icon.createWithResource(this, icon), getString(text), getString(text), PendingIntent.getService(this, act.hashCode(), new Intent(this, Svc.class).setAction(act), PendingIntent.FLAG_IMMUTABLE)); }
+    @Override public void onPictureInPictureModeChanged(boolean on, android.content.res.Configuration c) { super.onPictureInPictureModeChanged(on, c); mini = on; if (!on) v.size(v.getWidth(), v.getHeight()); v.refresh(); }
 
     private void handle(Intent i) {
         if (i == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return; String a = i.getAction();
@@ -43,9 +57,9 @@ public final class Main extends Activity {
 
     /* ---- skins ---- */
     private File dir() { File f = new File(getFilesDir(), "skins"); f.mkdirs(); return f; }
-    private boolean use(File f) { try { return N.skin(Files.readAllBytes(f.toPath())); } catch (IOException e) { return false; } }
+    private boolean use(File f) { try { boolean ok = N.skin(Files.readAllBytes(f.toPath())); Svc.refresh(); return ok; } catch (IOException e) { return false; } }
     private void install(byte[] z, String name) {
-        if (!N.skin(z)) { toast(getString(R.string.badskin)); return; }
+        if (!N.skin(z)) { toast(getString(R.string.badskin)); return; } Svc.refresh();
         name = name.replaceAll("[^\\p{L}\\p{N} ._()-]", "_"); if (name.length() > 80) name = name.substring(name.length() - 80); if (name.startsWith(".")) name = "_" + name;
         try { Files.write(new File(dir(), name).toPath(), z); P.sp().edit().putString("skin", name).apply(); } catch (IOException e) { toast(e.toString()); } v.refresh();
     }
@@ -77,7 +91,7 @@ public final class Main extends Activity {
     private void web(String u) { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (ActivityNotFoundException e) { toast(u); } }
     private void skins() {
         String[] f = dir().list(); if (f == null) f = new String[0]; Arrays.sort(f, String.CASE_INSENSITIVE_ORDER); ArrayList<String> l = new ArrayList<>(Arrays.asList(getString(R.string.skinlink), getString(R.string.skinfile), getString(R.string.skindef))); l.addAll(Arrays.asList(f)); String[] fs = f;
-        AlertDialog d = dlg().setTitle("Skins").setItems(l.toArray(new String[0]), (x, w) -> { if (w == 0) ask(null); else if (w == 1) pick(SKIN); else if (w == 2) { N.skin(null); P.sp().edit().putString("skin", "").apply(); } else if (use(new File(dir(), fs[w - 3]))) P.sp().edit().putString("skin", fs[w - 3]).apply(); v.refresh(); }).create();
+        AlertDialog d = dlg().setTitle("Skins").setItems(l.toArray(new String[0]), (x, w) -> { if (w == 0) ask(null); else if (w == 1) pick(SKIN); else if (w == 2) { N.skin(null); Svc.refresh(); P.sp().edit().putString("skin", "").apply(); } else if (use(new File(dir(), fs[w - 3]))) P.sp().edit().putString("skin", fs[w - 3]).apply(); v.refresh(); }).create();
         d.show(); d.getListView().setOnItemLongClickListener((a, x, w, id) -> { if (w < 3) return false; new File(dir(), fs[w - 3]).delete(); toast(getString(R.string.deleted) + " " + fs[w - 3]); d.dismiss(); return true; });
     }
 
@@ -96,14 +110,17 @@ public final class Main extends Activity {
     private void imp(List<Uri> us) {
         ContentResolver cr = getContentResolver(); P.meta.execute(() -> { ArrayList<Uri> music = new ArrayList<>(); int n = 0; String first = null, bad = null;
             for (Uri x : us) try { String name = P.nameOf(x); byte[] h = new byte[19]; int k = 0; try (InputStream in = cr.openInputStream(x)) { int r; while (k < 19 && (r = in.read(h, k, 19 - k)) > 0) k += r; }
-                if (k == 19 && new String(h, "ISO-8859-1").equals("Nullsoft AVS Preset")) { byte[] z; try (InputStream in = cr.openInputStream(x)) { z = slurp(in); } String f = put(name, z); if (first == null) first = f; n++; }
-                else if (k > 4 && h[0] == 'P' && h[1] == 'K') { boolean skin = false; int m = 0; try (java.util.zip.ZipInputStream zi = new java.util.zip.ZipInputStream(cr.openInputStream(x))) { java.util.zip.ZipEntry e; long tot = 0; while ((e = zi.getNextEntry()) != null && n < 5000) { String en = e.getName(); String l = en.toLowerCase(Locale.ROOT); if (l.matches("(.*/)?main\\.bmp")) { skin = true; break; } if (!l.endsWith(".avs")) continue; byte[] z = slurp(zi); if ((tot += z.length) > 300L << 20) break; if (z.length < 25 || !new String(z, 0, 19, "ISO-8859-1").equals("Nullsoft AVS Preset")) continue; String f = put(en.substring(en.lastIndexOf('/') + 1), z); if (first == null) first = f; n++; m++; } }
+                if (k == 19 && new String(h, "ISO-8859-1").equals("Nullsoft AVS Preset")) { byte[] z; try (InputStream in = cr.openInputStream(x)) { z = slurp(in); } String f = fresh(name, z); if (first == null) first = f; n++; }
+                else if (k > 4 && h[0] == 'P' && h[1] == 'K') { boolean skin = false; int m = 0; try (java.util.zip.ZipInputStream zi = new java.util.zip.ZipInputStream(cr.openInputStream(x))) { java.util.zip.ZipEntry e; long tot = 0; while ((e = zi.getNextEntry()) != null && n < 5000) { String en = e.getName(); String l = en.toLowerCase(Locale.ROOT); if (l.matches("(.*/)?main\\.bmp")) { skin = true; break; } if (!l.endsWith(".avs")) continue; byte[] z = slurp(zi); if ((tot += z.length) > 300L << 20) break; if (z.length < 25 || !new String(z, 0, 19, "ISO-8859-1").equals("Nullsoft AVS Preset")) continue; String f = fresh(en.substring(en.lastIndexOf('/') + 1), z); if (first == null) first = f; n++; m++; } }
                     if (skin) { byte[] z; try (InputStream in = cr.openInputStream(x)) { z = slurp(in); } P.main.post(() -> install(z, name)); } else if (m == 0) music.add(x); }
-                else if (k > 1 && h[0] == 'M' && h[1] == 'Z') bad = getString(R.string.noexe); else music.add(x);
+                else if (k > 1 && h[0] == 'M' && h[1] == 'Z') { byte[] z; try (InputStream in = cr.openInputStream(x)) { z = slurp(in); } LinkedHashMap<String, byte[]> m = Nsis.presets(z); if (m.isEmpty()) bad = getString(R.string.noexe); for (Map.Entry<String, byte[]> e : m.entrySet()) { String f = fresh(e.getKey(), e.getValue()); if (first == null) first = f; n++; } } else music.add(x);
             } catch (Exception e) { bad = String.valueOf(e.getMessage()); }
             String f = first, b = bad; int c = n; P.main.post(() -> { if (b != null) toast(b); if (f != null) { if (c > 1) toast(c + " " + getString(R.string.presets)); if (!scopeOn) setScope(true); pickScope(f, true); } if (!music.isEmpty()) P.addUris(music, true); }); });
     }
-    private String put(String name, byte[] z) throws IOException { String m = name.replaceAll("(?i)\\.avs$", "").replaceAll("[^\\p{L}\\p{N} ._()-]", "_"); if (m.length() > 80) m = m.substring(0, 80); m += ".avs"; Files.write(new File(sdir(), m).toPath(), z); return m; }
+    /** Like put, but a different preset of the same name is kept. */
+    private String fresh(String name, byte[] z) throws IOException { name = name.replaceAll("(?i)\\.avs$", ""); for (int k = 1; ; k++) { String m = safe(k == 1 ? name : name + " (" + k + ")"); File f = new File(sdir(), m); if (!f.isFile() || k > 99 || Arrays.equals(Files.readAllBytes(f.toPath()), z)) return put(m, z); } }
+    private static String safe(String name) { String m = name.replaceAll("(?i)\\.avs$", "").replaceAll("[^\\p{L}\\p{N} ._()-]", "_"); if (m.length() > 80) m = m.substring(0, 80); return m + ".avs"; }
+    private String put(String name, byte[] z) throws IOException { String m = safe(name); Files.write(new File(sdir(), m).toPath(), z); return m; }
     private void stepScope(int d) { ArrayList<String> l = scopeList(); if (l.isEmpty()) return; int i = l.indexOf(scopeName); pickScope(l.get(((i < 0 ? 0 : i + d) + l.size()) % l.size()), true); }
     private void setScope(boolean on) { scopeOn = on; P.sp().edit().putBoolean("scopeOn", on).apply(); if (on) { N.getprefs(P.prefs); if (P.prefs[5] <= 0) { P.prefs[5] = 1; N.prefs(P.prefs); } v.hint(); } v.refresh(); }
     private void toggleScope() { setScope(!scopeOn); }
@@ -176,12 +193,12 @@ public final class Main extends Activity {
         for (Uri x : u) try { cr.takePersistableUriPermission(x, fl); } catch (SecurityException e) { } P.addUris(u, true);
     }
     void event(int e) {
-        switch (e) { case PREV: P.step(-1); break; case PLAY: P.resume(); break; case PAUSE: P.playPause(); break; case STOP: P.stop(); break; case NEXT: P.step(1); break; case OPEN: case ADD: add(); break; case SHUF: case REP: P.save(); P.prepare(); break; case SEEK: P.seek(N.val()); break; case MENU: menu(); break; case MIN: moveTaskToBack(true); break; case CLOSE: P.stop(); finishAndRemoveTask(); break; case PRESET: presets(); break; case LOGO: toggleScope(); break; }
+        switch (e) { case PREV: P.step(-1); break; case PLAY: P.resume(); break; case PAUSE: P.playPause(); break; case STOP: P.stop(); break; case NEXT: P.step(1); break; case OPEN: case ADD: add(); break; case SHUF: case REP: P.save(); P.prepare(); break; case SEEK: P.seek(N.val()); break; case MENU: menu(); break; case MIN: if (!shrink()) moveTaskToBack(true); break; case CLOSE: P.stop(); finishAndRemoveTask(); break; case PRESET: presets(); break; case LOGO: toggleScope(); break; }
     }
 
     /** Draws the 275 px wide skin scaled up, with crisp playlist text on top. */
     final class V extends View {
-        Bitmap bm; int H = 420, ox, oy, top, bot; float S = 1; final int[] r = new int[4]; final Paint p = new Paint(), t = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG); final Rect dst = new Rect(); final RectF rc = new RectF();
+        Bitmap bm; int H = 420, ox, oy, top, bot; float S = 1; final int[] r = new int[4]; final Paint p = new Paint(), t = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG); final Rect dst = new Rect(), src = new Rect(); final RectF rc = new RectF();
         float sc, rowH, dy, lx, ly; boolean inList, moved; final OverScroller fl; VelocityTracker vt; final int slop; final Runnable longp = this::hold;
         V(Context c) { super(c); fl = new OverScroller(c); slop = ViewConfiguration.get(c).getScaledTouchSlop(); setHapticFeedbackEnabled(true); setContentDescription("Picoamp");
             gd = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
@@ -199,12 +216,13 @@ public final class Main extends Activity {
             if (P.ui != null) postInvalidateOnAnimation();
         }
         @Override protected void onSizeChanged(int w, int h, int a, int b) { size(w, h); }
-        void size(int w, int h) { if (full) return; h -= top + bot; if (w <= 0 || h <= 0) return; S = Math.min(w / (float) W, h / 380f); H = (int) (h / S); ox = (int) ((w - W * S) / 2); oy = top; if (bm == null || bm.getHeight() != H) bm = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888); rowH = Math.max(15 * S, 34 * getResources().getDisplayMetrics().density); t.setTextSize(rowH * .46f); reveal(); refresh(); }
+        void size(int w, int h) { if (full || mini) return; h -= top + bot; if (w <= 0 || h <= 0) return; S = Math.min(w / (float) W, h / 380f); H = (int) (h / S); ox = (int) ((w - W * S) / 2); oy = top; if (bm == null || bm.getHeight() != H) bm = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888); rowH = Math.max(15 * S, 34 * getResources().getDisplayMetrics().density); t.setTextSize(rowH * .46f); reveal(); refresh(); }
         void refresh() { postInvalidateOnAnimation(); }
         float max() { return Math.max(0, P.list.size() * rowH - (r[3] - r[1]) * S); }
         void reveal() { if (rowH <= 0 || bm == null) return; N.rect(H, r); float y = P.cur * rowH, h = (r[3] - r[1]) * S; if (P.cur >= 0 && (y < sc || y + rowH > sc + h)) sc = y - h / 3; sc = Math.max(0, Math.min(sc, max())); }
         int seen = -2;
         @Override protected void onDraw(Canvas c) {
+            if (mini && bm != null) { if (miniState != P.state) try { setPictureInPictureParams(miniLook()); } catch (RuntimeException e) { } N.draw(bm, H, 0, 1); src.set(0, 0, W, 116); dst.set(0, 0, getWidth(), getHeight()); p.setFilterBitmap(getWidth() < 2 * W); c.drawBitmap(bm, src, dst, p); if (P.state == 1 && P.ui != null) postInvalidateOnAnimation(); return; }
             if (full) { drawScope(c, 0, 0, getWidth(), getHeight()); return; }
             if (bm == null) return; N.rect(H, r); if (seen != P.cur) { seen = P.cur; if (!inList) reveal(); } if (fl.computeScrollOffset()) { sc = fl.getCurrY(); postInvalidateOnAnimation(); } float mx = max(); sc = Math.max(0, Math.min(sc, mx));
             N.draw(bm, H, mx > 0 ? sc / mx : 0, mx > 0 ? .5f : 1); dst.set(ox, oy, ox + Math.round(W * S), oy + Math.round(H * S)); p.setFilterBitmap(false); c.drawBitmap(bm, null, dst, p);

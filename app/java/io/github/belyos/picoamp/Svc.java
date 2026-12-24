@@ -44,9 +44,14 @@ public final class Svc extends Service {
     @Override public void onTaskRemoved(Intent i) { if (P.state != 1) P.stop(); }
     @Override public void onDestroy() { me = null; unregisterReceiver(noisy); ms.release(); if (wl.isHeld()) wl.release(); }
     private Notification.Action act(int ic, String t, String a) { return new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, ic), t, PendingIntent.getService(this, a.hashCode(), new Intent(this, Svc.class).setAction(a), PendingIntent.FLAG_IMMUTABLE)).build(); }
+    /** The skin as album cover: Android takes the colours of its media card from it. */
+    private android.graphics.Bitmap cover() {
+        if (!Main.skinned) return null; android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(Main.W, 420, android.graphics.Bitmap.Config.ARGB_8888), c = android.graphics.Bitmap.createBitmap(Main.W * 2, 232, android.graphics.Bitmap.Config.ARGB_8888);
+        N.draw(b, 420, 0, 1); android.graphics.Rect r = new android.graphics.Rect(0, 0, Main.W, 116), d = new android.graphics.Rect(0, 0, Main.W * 2, 232); new android.graphics.Canvas(c).drawBitmap(b, r, d, null); return c;
+    }
     private void show() {
         P.Item it = P.item(); boolean on = P.state == 1; String t = it == null ? "Picoamp" : it.label(), sub = P.inf == null ? "" : P.inf[1]; int k = t.indexOf(" - "); String ar = k > 0 ? t.substring(0, k) : sub, ti = k > 0 ? t.substring(k + 3) : t;
-        ms.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, ti).putString(MediaMetadata.METADATA_KEY_ARTIST, ar).putLong(MediaMetadata.METADATA_KEY_DURATION, it == null ? -1 : it.ms).build());
+        ms.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, ti).putString(MediaMetadata.METADATA_KEY_ARTIST, ar).putLong(MediaMetadata.METADATA_KEY_DURATION, it == null ? -1 : it.ms).putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover()).build());
         ms.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO).setState(on ? PlaybackState.STATE_PLAYING : P.state == 2 ? PlaybackState.STATE_PAUSED : PlaybackState.STATE_STOPPED, N.pos(), on ? 1 : 0).build());
         if (on) wl.acquire(12 * 3600_000L); else if (wl.isHeld()) wl.release();
         Notification n = new Notification.Builder(this, "play").setSmallIcon(R.drawable.note).setContentTitle(ti).setContentText(ar).setOngoing(on).setShowWhen(false).setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, Main.class), PendingIntent.FLAG_IMMUTABLE)).setVisibility(Notification.VISIBILITY_PUBLIC)

@@ -9,4 +9,11 @@ You can now edit AVS presets. Hold the picture while one is running:
 - Saves normal `.avs` files, with export
 - New presets from scratch: Menu, Superscope, New AVS preset
 
+Also new since 0.4:
+
+- Opens preset packs that come as `.exe` installers, for example from Winamp Heritage. Nothing in them is run.
+- The minimize button turns the player into a small floating window with your skin, while music is playing
+- The media card in the notification area takes its colours from the skin
+- Fixed: "alpha only" in Dynamic Movement, which made some presets black or white
+
 Take the `arm64-v8a` file unless you have a very old phone. If it doesn't install, use `universal`.

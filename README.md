@@ -19,12 +19,13 @@ I still use Winamp on my desktop and wanted something like it on my phone. Picoa
 - IT, XM, S3M, MOD, STM, STX, MTM and 669 modules, zipped ones too. It also opens Unreal `.umx` files.
 - Winamp 2 skins (`.wsz`). Paste a link from the [Winamp Skin Museum](https://skins.webamp.org) and the app downloads the skin.
 - A superscope with a small code editor. You can also draw a line and get the formula for it.
-- AVS presets (`.avs`, or a ZIP full of them). About 50 effects work, and you can edit the presets on the phone.
+- The minimize button shrinks the player to a floating window that stays on top of other apps
+- AVS presets (`.avs`, a ZIP full of them, or the `.exe` installers on Winamp Heritage). About 50 effects work, and you can edit the presets on the phone.
 - Modules from The Mod Archive: share the link to Picoamp. Searching in the app needs your own API key.
 - 10-band equalizer
 - Background playback with lock screen and headset buttons
 
-The arm64 APK is about 380 KB. I didn't use any libraries, the decoders and the AVS engine were written for this project in C. The Java part only does the Android stuff.
+The arm64 APK is about 390 KB. I didn't use any libraries, the decoders and the AVS engine were written for this project in C. The Java part only does the Android stuff.
 
 ## Superscope
 
@@ -54,6 +55,10 @@ The editor compiles while you type and marks the first mistake. A bar above the 
 Numbers can be dragged sideways, which is easier than typing on a phone. The pencil button lets you draw one line with your finger. Picoamp turns it into a sum of cosines and writes the code for you.
 
 <br clear="right">
+
+## Preset packs
+
+Most packs from back then are Windows installers made with NSIS. Picoamp unpacks them itself: Menu, Superscope, Load AVS presets, then pick the `.exe`. Only the presets are taken out. The program inside is never run, and the plugins (`.ape`) that some packs bring along are ignored.
 
 ## Editing AVS presets
 

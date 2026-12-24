@@ -38,6 +38,9 @@ jobs:
           ./avs_edit 1500 presets/*.avs
           mkdir -p java changed; javac -d java app/java/io/github/belyos/picoamp/Tree.java app/java/io/github/belyos/picoamp/Pico.java test/TreeTest.java test/PicoTest.java
           java -cp java io.github.belyos.picoamp.TreeTest changed presets/*.avs
+          sudo apt-get install -y -q nsis >/dev/null
+          javac -d java app/java/io/github/belyos/picoamp/Nsis.java test/NsisTest.java; ./test/nsis.sh presets installers
+          java -cp java io.github.belyos.picoamp.NsisTest presets installers/*.exe
           java -cp java io.github.belyos.picoamp.PicoTest > pico.txt; cat pico.txt; if grep FAIL pico.txt; then exit 1; fi
           gcc $F -o fuzz $D test/fuzz.c -lm
           ./fuzz 300 t.mp3 t.flac t.ogg
