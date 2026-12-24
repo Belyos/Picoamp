@@ -8,6 +8,7 @@ You can now edit AVS presets. Hold the picture while one is running:
 - Undo
 - Saves normal `.avs` files, with export
 - New presets from scratch: Menu, Superscope, New AVS preset
+- Draw a line over the picture and everything flows along it: +, Draw a current
 
 Also new since 0.4:
 

@@ -68,6 +68,8 @@ Hold the picture while a preset is running and you get the list of its effects. 
 
 The picture keeps running while you change things. Saving writes a normal `.avs` file, and with Export you can put it anywhere. Effects Picoamp doesn't know stay in the file as they were. Presets you downloaded are not overwritten, the first save gets a new name.
 
+You can also draw movement. Tap + and "Draw a current", then draw one line over the picture. Everything flows along it: a circle makes a whirlpool, a line upwards makes flames. Picoamp writes this as code for a normal Dynamic Movement, so you can change it afterwards.
+
 <br clear="right">
 
 ## Install

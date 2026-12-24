@@ -61,6 +61,14 @@ final class Pico {
         return new String[]{"n=400; g=0;", "ax=if(w>h,h/w,1); ay=if(w>h,1,w/h);\ng=g*0.9; fade=0.8; zoom=1.01;\nk=1+bass*0.2+g*0.1;", "g=1;",
             "p=i*$PI;\nx=" + X + ";\ny=" + Y + ";\nx=(x*k+v*0.05)*ax; y=(y*k+getosc(1-i,0,0)*0.05)*ay;\nred=0.6+0.4*sin(i*6+time); green=0.6+0.4*sin(i*6+time+2);\nblue=0.6+0.4*sin(i*6+time+4); linesize=1.5+g*2;"};
     }
+    /** A line drawn over the picture becomes a current along it, as code for Dynamic Movement. Null if the line is too short. */
+    static String[] flow(float[] x, float[] y, int n) {
+        double len = 0; for (int i = 1; i < n; i++) len += Math.hypot(x[i] - x[i - 1], y[i] - y[i - 1]); if (len < 0.15) return null; int k = (int) Math.max(3, Math.min(14, Math.round(len / 0.3))); double[] a = new double[k + 1], b = new double[k + 1]; int j = 1; double at = 0;
+        for (int i = 0; i <= k; i++) { double want = len * i / k; while (j < n - 1) { double d = Math.hypot(x[j] - x[j - 1], y[j] - y[j - 1]); if (at + d >= want) break; at += d; j++; } double d = Math.hypot(x[j] - x[j - 1], y[j] - y[j - 1]), t = d > 0 ? Math.max(0, Math.min(1, (want - at) / d)) : 0; a[i] = x[j - 1] + (x[j] - x[j - 1]) * t; b[i] = y[j - 1] + (y[j] - y[j - 1]) * t; }
+        StringBuilder s = new StringBuilder("a=x*ax; c=y*ay;\np=0; q=0; s=0.15;\n"); for (int i = 0; i < k; i++) { double u = a[i + 1] - a[i], v = b[i + 1] - b[i], l = Math.max(1e-6, Math.hypot(u, v)); s.append("g=sqr(a").append(num(-(a[i] + a[i + 1]) / 2)).append(")+sqr(c").append(num(-(b[i] + b[i + 1]) / 2)).append(");\ng=exp(-g*size); p=p").append(num(u / l)).append("*g;\nq=q").append(num(v / l)).append("*g; s=s+g;\n"); }
+        return new String[]{"", "size=6;\nspeed=0.02+0.06*getspec(0.05,0.1,0);\nax=if(above(w,h),w/h,1);\nay=if(above(w,h),1,h/w);", "", s + "x=x-p/s*speed/ax;\ny=y-q/s*speed/ay;\nd=sqrt((sqr(x*w)+sqr(y*h))/(w*w+h*h));\nr=atan2(y*h,x*w)+$PI/2;"};
+    }
+    private static String num(double v) { return String.format(Locale.ROOT, "%+.2f", v); }
     private static String sum(double[] v) {
         int N = v.length, K = 48; double[] c = new double[K]; for (int k = 0; k < K; k++) { for (int i = 0; i < N; i++) c[k] += v[i] * Math.cos(Math.PI * k * (i + .5) / N); c[k] *= (k == 0 ? 1. : 2.) / N; }
         /* biggest first until the line is close enough, then write them in order */

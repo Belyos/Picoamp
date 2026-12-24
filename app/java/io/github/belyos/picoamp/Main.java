@@ -146,7 +146,7 @@ public final class Main extends Activity {
     private void openFx() {
         if (Tree.defs().isEmpty()) try (InputStream in = getAssets().open("avs.txt")) { Tree.learn(new String(slurp(in), java.nio.charset.StandardCharsets.UTF_8)); } catch (IOException e) { }
         if (tree == null) tree = Tree.read(avsNow); if (tree == null) return; fullBefore = full; fx = new Fx(new ContextThemeWrapper(this, android.R.style.Theme_Material), tree, scopeName.replaceAll("\\.avs$", ""), avsSaved, new Fx.Host() {
-            @Override public AlertDialog.Builder dlg() { return Main.this.dlg(); } @Override public void apply(Tree.Node n) { swap(n, true); } @Override public void save() { saveFx(); } @Override public void close() { closeFx(); } @Override public void code(Tree.Node n) { editNode(n); } });
+            @Override public AlertDialog.Builder dlg() { return Main.this.dlg(); } @Override public void apply(Tree.Node n) { swap(n, true); } @Override public void save() { saveFx(); } @Override public void close() { closeFx(); } @Override public void code(Tree.Node n, boolean draw) { editNode(n); if (draw && ed != null) ed.pen(); } });
         root.addView(fx, new LinearLayout.LayoutParams(-1, 0, 1.3f)); full(true);
     }
     private String swap(Tree.Node n, boolean keep) { tree = fx.tree; avsNow = tree.bytes(); String e = N.editavs(avsNow, n == null ? 0 : n.list() ? n.cfgNr : n.nr, keep); v.refresh(); return e; }

@@ -13,7 +13,7 @@ import java.util.*;
 
 /** The effects of an AVS preset: a list that can be switched and sorted, and one page of controls per effect. */
 final class Fx extends LinearLayout {
-    interface Host { AlertDialog.Builder dlg(); void apply(Tree.Node n); void save(); void close(); void code(Tree.Node n); }
+    interface Host { AlertDialog.Builder dlg(); void apply(Tree.Node n); void save(); void close(); void code(Tree.Node n, boolean draw); }
     Tree tree; String name; byte[] saved; private final Host host; private final float dp; private Tree.Node sel; private final TextView title, plus; private final ScrollView sv; private final LinearLayout box; private final View mark; private final ArrayDeque<byte[]> undo = new ArrayDeque<>(); private long undoAt; private Object undoKey; private int scroll;
     private static final int MINT = Ide.MINT, GREY = Ide.GREY, WHITE = Ide.WHITE, GOLD = Ide.GOLD, BLUE = 0xFF7FC8FF;
 
@@ -68,8 +68,15 @@ final class Fx extends LinearLayout {
     }
 
     private void add() {
-        Tree.Node at = sel; ArrayList<Tree.Def> l = new ArrayList<>(); for (Tree.Def d : Tree.defs()) if (d.group != '-') l.add(d); l.sort((a, b) -> a.group != b.group ? "RTML".indexOf(a.group) - "RTML".indexOf(b.group) : a.name.compareTo(b.name)); String[] s = new String[l.size()]; for (int i = 0; i < s.length; i++) { char g = l.get(i).group; s[i] = (g == 'R' ? "\u270E  " : g == 'T' ? "\u223F  " : "\u2699  ") + l.get(i).name; }
-        host.dlg().setTitle(R.string.addfx).setItems(s, (d, w) -> { Tree.Node n = Tree.make(l.get(w)); remember(null); boolean ok; if (at == null || at.up == null) { ArrayList<Tree.Node> k = tree.root.kids; ok = k.isEmpty() ? Tree.place(n, tree.root, true) : Tree.place(n, k.get(k.size() - 1), false); } else ok = Tree.place(n, at, at.list()); if (ok) { changed(n); open(n); } }).show();
+        Tree.Node at = sel; ArrayList<Tree.Def> l = new ArrayList<>(); for (Tree.Def d : Tree.defs()) if (d.group != '-') l.add(d); l.sort((a, b) -> a.group != b.group ? "RTML".indexOf(a.group) - "RTML".indexOf(b.group) : a.name.compareTo(b.name)); String[] s = new String[l.size() + 1]; s[0] = "\u219D  " + str(R.string.flow); for (int i = 0; i < l.size(); i++) { char g = l.get(i).group; s[i + 1] = (g == 'R' ? "\u270E  " : g == 'T' ? "\u223F  " : "\u2699  ") + l.get(i).name; }
+        host.dlg().setTitle(R.string.addfx).setItems(s, (d, w) -> { if (w == 0) { current(at); return; } Tree.Node n = Tree.make(l.get(w - 1)); remember(null); boolean ok; if (at == null || at.up == null) { ArrayList<Tree.Node> k = tree.root.kids; ok = k.isEmpty() ? Tree.place(n, tree.root, true) : Tree.place(n, k.get(k.size() - 1), false); } else ok = Tree.place(n, at, at.list()); if (ok) { changed(n); open(n); } }).show();
+    }
+
+    /** Draw a current: a Dynamic Movement that comes before everything else, so that it moves what the last frame left behind. */
+    private void current(Tree.Node at) {
+        boolean first = at == null || at.up == null, fades = false; for (Tree.Node k : tree.rows()) { Tree.Def d = Tree.def(k); fades |= d != null && d.group == 'T'; } remember(null); Tree.Node n = Tree.make(Tree.key("43")); if (!(first ? Tree.place(n, tree.root, true) : Tree.place(n, at, at.list()))) return;
+        if (first && !fades) { Tree.Def d = Tree.key("3"); Tree.Node f = Tree.make(d); Object[] v = Tree.get(f, d); Tree.num(v, d.f.get(0), 3); Tree.set(f, d, v); Tree.place(f, tree.root, true); } if (first) { Tree.Def r = Tree.def(tree.root); Object[] v = Tree.get(tree.root, r); Tree.num(v, r.f.get(0), 0); Tree.set(tree.root, r, v); }     /* a picture that is wiped every frame cannot flow */
+        Tree.code(n, new String[]{"", "", "", ""}); changed(n); open(n); host.code(n, true);
     }
 
     /* ---- one effect ---- */
@@ -82,7 +89,7 @@ final class Fx extends LinearLayout {
     }
     private void chip(LinearLayout r, String s, int c, Runnable go) { TextView t = text(s, 14, c); t.setGravity(Gravity.CENTER); t.setPadding(px(10), 0, px(10), 0); GradientDrawable g = new GradientDrawable(); g.setColor(0xFF221E33); g.setCornerRadius(px(8)); t.setBackground(g); t.setOnClickListener(x -> go.run()); LayoutParams l = new LayoutParams(0, px(42), 1); l.setMargins(px(6), px(4), px(6), px(6)); r.addView(t, l); }
     private void codeBox(Tree.Node n, String[] c) {
-        StringBuilder b = new StringBuilder(); for (int k : new int[]{3, 1, 2, 0}) if (c[k] != null && !c[k].trim().isEmpty()) b.append(b.length() > 0 ? "\n" : "").append(Pico.SEC[k]).append("  ").append(c[k].trim().replaceAll("\\s+", " ")); TextView t = text(b.length() == 0 ? str(R.string.nocode) : b.toString(), 12, BLUE); t.setTypeface(Typeface.MONOSPACE); t.setMaxLines(5); t.setEllipsize(TextUtils.TruncateAt.END); t.setPadding(px(12), px(10), px(12), px(10)); t.setMinHeight(px(46)); t.setContentDescription(str(R.string.editcode)); GradientDrawable g = new GradientDrawable(); g.setColor(0xFF1D1A2C); g.setStroke(px(1), 0xFF3A3456); g.setCornerRadius(px(8)); t.setBackground(g); t.setOnClickListener(x -> host.code(n)); LayoutParams l = new LayoutParams(-1, -2); l.setMargins(px(12), px(4), px(12), px(8)); box.addView(t, l);
+        StringBuilder b = new StringBuilder(); for (int k : new int[]{3, 1, 2, 0}) if (c[k] != null && !c[k].trim().isEmpty()) b.append(b.length() > 0 ? "\n" : "").append(Pico.SEC[k]).append("  ").append(c[k].trim().replaceAll("\\s+", " ")); TextView t = text(b.length() == 0 ? str(R.string.nocode) : b.toString(), 12, BLUE); t.setTypeface(Typeface.MONOSPACE); t.setMaxLines(5); t.setEllipsize(TextUtils.TruncateAt.END); t.setPadding(px(12), px(10), px(12), px(10)); t.setMinHeight(px(46)); t.setContentDescription(str(R.string.editcode)); GradientDrawable g = new GradientDrawable(); g.setColor(0xFF1D1A2C); g.setStroke(px(1), 0xFF3A3456); g.setCornerRadius(px(8)); t.setBackground(g); t.setOnClickListener(x -> host.code(n, false)); LayoutParams l = new LayoutParams(-1, -2); l.setMargins(px(12), px(4), px(12), px(8)); box.addView(t, l);
     }
     private interface To<T> { void set(T t); }
     private void check(String s, boolean on, To<Boolean> to) { CheckBox b = new CheckBox(getContext()); b.setText(s); b.setTextSize(15); b.setTextColor(WHITE); b.setButtonTintList(android.content.res.ColorStateList.valueOf(MINT)); b.setChecked(on); b.setOnCheckedChangeListener((x, k) -> to.set(k)); LayoutParams l = new LayoutParams(-1, px(44)); l.leftMargin = px(8); box.addView(b, l); }
