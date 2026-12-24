@@ -8,7 +8,10 @@ final class Pico {
     static final class Tok { int a, b, k; String s; }
     /** name -> {signature, description}, in the order of the help file */
     final LinkedHashMap<String, String[]> help = new LinkedHashMap<>();
-    Pico(String file) { for (String l : file.split("\n")) { String[] f = l.split("\\|", 2); if (f.length == 2) help.put(f[0].replaceAll("\\(.*", ""), new String[]{f[0], f[1]}); } }
+    Pico(String file) { this(file, null); }
+    /** With a list of names: only those and the functions AVS has as well. Lines with a plus are about AVS only. */
+    Pico(String file, String[] only) { List<String> o = only == null ? null : Arrays.asList(only); HashMap<String, String> d = new HashMap<>(); if (o != null) for (String l : file.split("\n")) { String[] f = l.split("\\|", 2); if (f.length == 2) d.put(f[0], f[1]); } if (o != null) for (String n : o) help.put(n, new String[]{n, d.getOrDefault("+" + n, d.getOrDefault(n, ""))});
+        for (String l : file.split("\n")) { String[] f = l.split("\\|", 2); if (f.length == 2 && f[0].charAt(0) != '+' && (o == null || f[0].indexOf('(') > 0 && !f[0].matches("(note|vol|trig|pan|fx|ins|frac|mix)\\(.*"))) help.put(f[0].replaceAll("\\(.*", ""), new String[]{f[0], f[1]}); } }
     boolean fn(String n) { String[] h = help.get(n); return h != null && h[0].indexOf('(') > 0; }
 
     static ArrayList<Tok> scan(CharSequence s) {
@@ -50,10 +53,11 @@ final class Pico {
 
     /* ---- doodles ---- */
     /** Turns a finger line into a sum of cosines per axis. Points are in units of half the shorter side. Null if it is only a dot. */
-    static String[] doodle(float[] x, float[] y, int n) {
+    static String[] doodle(float[] x, float[] y, int n, boolean avs) {
         final int N = 512; double[] s = new double[n]; for (int i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(x[i] - x[i - 1], y[i] - y[i - 1]); if (n < 3 || s[n - 1] < .15) return null;
         double[] u = new double[N], v = new double[N]; for (int i = 0, j = 0; i < N; i++) { double t = s[n - 1] * (i + .5) / N; while (j < n - 2 && s[j + 1] < t) j++; double f = s[j + 1] > s[j] ? Math.min(1, Math.max(0, (t - s[j]) / (s[j + 1] - s[j]))) : 0; u[i] = x[j] + f * (x[j + 1] - x[j]); v[i] = y[j] + f * (y[j + 1] - y[j]); }
         String X = sum(u), Y = sum(v);
+        if (avs) return new String[]{"n=400;", "ax=if(above(w,h),h/w,1); ay=if(above(w,h),1,w/h);\nt=t+0.03;\nk=1+getspec(0.05,0.1,0)*0.3;", "", "p=i*$PI;\nx=" + X + ";\ny=" + Y + ";\nx=(x*k+v*0.05)*ax; y=(y*k+v*0.05)*ay;\nred=0.6+0.4*sin(i*6+t);\ngreen=0.6+0.4*sin(i*6+t+2);\nblue=0.6+0.4*sin(i*6+t+4);"};
         return new String[]{"n=400; g=0;", "ax=if(w>h,h/w,1); ay=if(w>h,1,w/h);\ng=g*0.9; fade=0.8; zoom=1.01;\nk=1+bass*0.2+g*0.1;", "g=1;",
             "p=i*$PI;\nx=" + X + ";\ny=" + Y + ";\nx=(x*k+v*0.05)*ax; y=(y*k+getosc(1-i,0,0)*0.05)*ay;\nred=0.6+0.4*sin(i*6+time); green=0.6+0.4*sin(i*6+time+2);\nblue=0.6+0.4*sin(i*6+time+4); linesize=1.5+g*2;"};
     }

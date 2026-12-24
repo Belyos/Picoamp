@@ -16,9 +16,9 @@
 #define SMALL
 #endif
 typedef struct E E; typedef struct Def Def;
-struct E { const Def*d; int p[NP],nc,nk,gen,st[8]; uint32_t*col; Ex*x; void*b; E**k; uint32_t*own; double f[8]; };
+struct E { const Def*d; int p[NP],nc,nk,gen,st[8]; int met; uint32_t sum; uint32_t*col; Ex*x; void*b; E**k; uint32_t*own; double f[8]; };
 struct Def { int id; const char*name,*fmt,*vars; void(*fn)(Avs*,E*); };
-struct Avs { E*root; int w,h,n,gen,beat,lm,la,lw,cnt,depth; uint32_t*fb,*tmp,*sav[8]; const ScopeIn*in; double dt; float osc[3][576],sp[3][576]; char*rep; int cap; };
+struct Avs { E*root; int w,h,n,gen,beat,lm,la,lw,cnt,depth; uint32_t*fb,*tmp,*sav[8]; const ScopeIn*in; double dt; float osc[3][576],sp[3][576]; char*rep; int cap,want; E*wat; char*err; int ecap,epos; };
 enum { B_REPL,B_ADD,B_MAX,B_AVG,B_SUB,B_BUS,B_MUL,B_ADJ,B_XOR,B_MIN,B_LINE,B_PIX,B_BUF,B_IGN };   /* 0-9: numbering of "set render mode" */
 
 /* ---------------- pixels: 0x00RRGGBB, top byte always 0 ---------------- */
@@ -173,7 +173,7 @@ static void f_cmod(Avs*a,E*e){ enum{ W_,H_,B_,R }; double*v=pre(a,e); int fresh;
 SMALL static void f_cfade(Avs*a,E*e){ /* 0 flags 1-3 faders 4-6 beat faders; the strongest channel gets fader 2, weakest order by hue (?) */
     int*p=e->p,*c=e->st; if(!(p[0]&1)) return; for(int k=1;k<7;k++) p[k]=p[k]<-255?-255:p[k]>255?255:p[k]; if(!c[7]){ c[7]=1; for(int k=0;k<3;k++) c[k]=p[1+k]; } if(p[0]&4){ if(a->beat) for(int k=0;k<3;k++) c[k]=p[0]&2?(int)(ex_rand()%(k==1?96:32))-(k==1?64:0)+(k==1?0:-6):p[4+k]; else for(int k=0;k<3;k++) c[k]+=c[k]<p[1+k]?1:c[k]>p[1+k]?-1:0; } else for(int k=0;k<3;k++) c[k]=p[1+k];
     for(int i=0;i<a->n;i++){ uint32_t q=a->fb[i]; int r=q>>16&255,g=q>>8&255,b=q&255; if(r==g&&g==b){ r+=c[2];g+=c[2];b+=c[2]; } else if(g>=r&&g>=b){ r+=c[2];g+=c[1];b+=c[0]; } else if(r>=b){ r+=c[1];g+=c[0];b+=c[2]; } else { r+=c[0];g+=c[2];b+=c[1]; } a->fb[i]=rgb(c8(r),c8(g),c8(b)); } }
-SMALL static void f_cclip(Avs*a,E*e){ int*p=e->p,R=p[1]>>16&255,G=p[1]>>8&255,B=p[1]&255,d=p[3]*2,m=p[0]&3; uint32_t o=(uint32_t)p[2]&0xFFFFFF; if(!m) return; d=d>1000||d<0?1000000:d*d; for(int i=0;i<a->n;i++){ uint32_t c=a->fb[i]; int r=(int)(c>>16&255)-R,g=(int)(c>>8&255)-G,b=(int)(c&255)-B; if(m==1?r<=0&&g<=0&&b<=0:m==2?r>=0&&g>=0&&b>=0:r*r+g*g+b*b<=d) a->fb[i]=o; } }
+SMALL static void f_cclip(Avs*a,E*e){ int*p=e->p,R=p[1]>>16&255,G=p[1]>>8&255,B=p[1]&255,d=p[3]<0||p[3]>500?1001:p[3]*2,m=p[0]&3; uint32_t o=(uint32_t)p[2]&0xFFFFFF; if(!m) return; d=d>1000||d<0?1000000:d*d; for(int i=0;i<a->n;i++){ uint32_t c=a->fb[i]; int r=(int)(c>>16&255)-R,g=(int)(c>>8&255)-G,b=(int)(c&255)-B; if(m==1?r<=0&&g<=0&&b<=0:m==2?r>=0&&g>=0&&b>=0:r*r+g*g+b*b<=d) a->fb[i]=o; } }
 static void f_tone(Avs*a,E*e){ int*p=e->p,m=bm(p[2],p[3]); if(!p[0]) return; uint32_t t[256]; for(int i=0;i<256;i++) t[i]=scl((uint32_t)p[1]&0xFFFFFF,(uint32_t)((p[4]?255-i:i)*257>>8)); for(int i=0;i<a->n;i++){ uint32_t c=a->fb[i]; int l=LU(c); a->fb[i]=m?bl(m,c,t[l],0):t[l]; } }
 static void f_grain(Avs*a,E*e){ int*p=e->p,m=bm(p[1],p[2]),fresh=0,s=p[3]<0?0:p[3]>100?255:p[3]*255/100; if(!p[0]) return; uint16_t*t=0; if(p[4]){ t=pbuf(a,e,(size_t)a->n*2,&fresh); if(!t) return; if(fresh) for(int i=0;i<a->n;i++) t[i]=(uint16_t)(ex_rand()>>7); } for(int i=0;i<a->n;i++){ uint32_t c=a->fb[i],r; if(!c) continue; r=t?t[i]:ex_rand()>>8; uint32_t g=(int)(r&255)<s?scl(c,r>>8&255):m==B_ADD?0:c; a->fb[i]=m?bl(m,c,g,0):(int)(r&255)<s?g:c; } }
 SMALL static void f_chshift(Avs*a,E*e){ /* 0 order (dialog ids 1018-1022, 1183 (?)) 1 random on beat */
@@ -277,10 +277,11 @@ SMALL static void f_list(Avs*a,E*e){ int*p=e->p,m=p[0],on=!(m&2),clr=m&1,ai=c8(p
     if(!direct){ e->own=a->fb; a->fb=par; lblend(a,par,e->own,bo,ao,p[4],p[6]); } a->lm=s0; a->la=s1; a->lw=s2; }
 
 /* ---------------- file ---------------- */
+static uint32_t hash(uint32_t h,const uint8_t*p,size_t n){ while(n--) h=(h^*p++)*16777619u; return h; }
 typedef struct { const uint8_t*p,*e; } Rd;
 static int gi(Rd*r){ if(r->e-r->p<4){ r->p=r->e; return 0; } const uint8_t*p=r->p; r->p+=4; return (int)(p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24); }
 SMALL static void rep(Avs*a,const char*f,const char*n,const char*m){ char b[300]; int l=snprintf(b,sizeof b,"%s: %s%s%s\n",f,n,*m?": ":"",m); for(char*q=b;*q;q++) if((uint8_t)*q>126||((uint8_t)*q<32&&q[1])) *q='?'; if(!a->rep||strstr(a->rep,b)) return; int k=(int)strlen(a->rep); if(l<(int)sizeof b&&k+l<a->cap) memcpy(a->rep+k,b,(size_t)l+1); }
-SMALL static void code(Avs*a,E*e,int slot,const uint8_t*p,size_t n){ char*s,err[160]; if(!e->x) return; const uint8_t*z=memchr(p,0,n); if(z) n=(size_t)(z-p); if(!(s=malloc(n+1))) return; memcpy(s,p,n); s[n]=0; if(!ex_comp(e->x,slot,s,err,sizeof err)) rep(a,"code",e->d->name,err); free(s); }
+SMALL static void code(Avs*a,E*e,int slot,const uint8_t*p,size_t n){ char*s,err[160]; if(!e->x) return; const uint8_t*z=memchr(p,0,n); if(z) n=(size_t)(z-p); if(!(s=malloc(n+1))) return; memcpy(s,p,n); s[n]=0; if(!ex_comp(e->x,slot,s,err,sizeof err)){ rep(a,"code",e->d->name,err); if(a->err&&a->cnt==a->want&&!*a->err){ snprintf(a->err,(size_t)a->ecap,"%s",err); a->epos=ex_errpos; } } free(s); }
 SMALL static void gstr(Avs*a,E*e,int slot,Rd*r){ uint32_t n=(uint32_t)gi(r); if(n>(size_t)(r->e-r->p)) n=(uint32_t)(r->e-r->p); code(a,e,slot,r->p,n); r->p+=n; }
 SMALL static void zstr(Avs*a,E*e,int slot,Rd*r){ const uint8_t*z=memchr(r->p,0,(size_t)(r->e-r->p)); size_t n=(size_t)((z?z:r->e)-r->p); code(a,e,slot,r->p,n); r->p+=n+(z!=0); }
 SMALL static void efree(E*e){ if(!e) return; for(int i=0;i<e->nk;i++) efree(e->k[i]); free(e->k); free(e->col); free(e->b); free(e->own); ex_free(e->x); free(e); }
@@ -299,14 +300,24 @@ SMALL static E*effect(Avs*a,const Def*d,Rd r){ E*e=enew(d); if(!e) return 0; int
 SMALL static int chain(const uint8_t*p,const uint8_t*e){ while(p<e){ if(e-p<8) return 0; Rd r={p,e}; int id=gi(&r); if(id>=16384){ if(e-r.p<36) return 0; r.p+=32; } else if(id<-2||id>60) return 0; uint32_t n=(uint32_t)gi(&r); if(n>(size_t)(e-r.p)) return 0; p=r.p+n; } return 1; }
 SMALL static int has(const char*s,const char*t){ size_t n=strlen(t); for(;*s;s++){ size_t i=0; while(i<n&&s[i]&&tolower((uint8_t)s[i])==tolower((uint8_t)t[i])) i++; if(i==n) return 1; } return 0; }
 SMALL static E*list(Avs*a,const uint8_t*p,size_t n){ E*e=enew(&DL); if(!e) return 0; Rd r={p,p+n}; if(n) e->p[0]=*r.p++;
-    if(e->p[0]&128){ e->p[0]=gi(&r); unsigned x=(unsigned)e->p[0]>>24; const uint8_t*b=r.p-4,*o[3]={b+x,b+x+4,b+36}; if(r.e-b>=4) for(int i=1;i<9&&(size_t)(i*4)<x;i++) e->p[i]=gi(&r); else x=0; for(int i=0;i<3;i++) if(x&&(size_t)(o[i]-b)<=(size_t)(r.e-b)&&chain(o[i],r.e)){ r.p=o[i]; break; } }     /* length byte: the block may or may not count its first dword, so take what parses */
+    if(e->p[0]&128){ e->p[0]=gi(&r); unsigned x=(unsigned)e->p[0]>>24; const uint8_t*b=r.p-4,*o[3]={b+x,b+x+4,b+36}; if(r.e-b>=4) for(int i=1;i<9&&(size_t)(i*4)<x;i++) e->p[i]=gi(&r); else x=0; for(int i=0;i<3;i++) if(x&&(size_t)(o[i]-b)<=(size_t)(r.e-b)&&chain(o[i],r.e)){ r.p=o[i]; break; } } e->sum=hash(2166136261u,p,(size_t)(r.p-p));     /* length byte: the block may or may not count its first dword, so take what parses */
     if(++a->depth<16) while(r.e-r.p>=8&&a->cnt<2000){ int id=gi(&r); char nm[33]={0}; if(id>=16384){ if(r.e-r.p<36) break; memcpy(nm,r.p,32); r.p+=32; } uint32_t l=(uint32_t)gi(&r); if(l>(size_t)(r.e-r.p)) l=(uint32_t)(r.e-r.p); Rd q={r.p,r.p+l}; r.p+=l; const Def*d=0; E*k=0; a->cnt++;
-        if(id>=16384&&has(nm,"Effect List Config")){ e->p[9]=gi(&q); gstr(a,e,0,&q); gstr(a,e,1,&q); continue; }
-        if(id==-2) k=list(a,q.p,l); else { if(id>=16384) for(size_t i=0;i<sizeof OLD/sizeof*OLD;i++) if(has(nm,OLD[i].n)) id=OLD[i].id; for(int i=0;i<ND&&!d;i++) if(id<16384?DF[i].id==id&&id!=99:DF[i].id==99&&has(nm,DF[i].name)) d=DF+i; if(!d||!d->fn){ if(!d&&id<16384) snprintf(nm,sizeof nm,"effect %d",id); rep(a,"unsupported",d?d->name:nm,""); continue; } k=effect(a,d,q); }
+        if(id>=16384&&has(nm,"Effect List Config")){ e->sum=hash(e->sum,q.p,l); if(a->cnt==a->want) a->wat=e; e->p[9]=gi(&q); gstr(a,e,0,&q); gstr(a,e,1,&q); continue; }
+        if(id==-2) k=list(a,q.p,l); else { if(id>=16384) for(size_t i=0;i<sizeof OLD/sizeof*OLD;i++) if(has(nm,OLD[i].n)) id=OLD[i].id; for(int i=0;i<ND&&!d;i++) if(id<16384?DF[i].id==id&&id!=99:DF[i].id==99&&has(nm,DF[i].name)) d=DF+i; if(!d||!d->fn){ if(!d&&id<16384) snprintf(nm,sizeof nm,"effect %d",id); rep(a,"unsupported",d?d->name:nm,""); continue; } if((k=effect(a,d,q))){ k->sum=hash(2166136261u,q.p,l); if(a->cnt==a->want) a->wat=k; } }
         if(k){ E**t=realloc(e->k,(size_t)(e->nk+1)*sizeof*t); if(!t){ efree(k); break; } e->k=t; t[e->nk++]=k; } }
     a->depth--; return e; }
 SMALL static void drop(Avs*a){ free(a->fb); free(a->tmp); a->fb=a->tmp=0; for(int i=0;i<8;i++){ free(a->sav[i]); a->sav[i]=0; } }
 void avs_free(Avs*a){ if(a){ drop(a); efree(a->root); free(a); } }
+/* Hands what an effect has built up while running to its successor in the edited preset. Unchanged effects get everything, changed ones their variables. */
+SMALL static void carry(E*o,E*n,int keep,const E*wat,int bad){
+    int same=o->sum==n->sum; if(o->x&&n->x&&(same||keep||n!=wat)){ Ex*p=o->x,*q=n->x; for(int i=0;i<q->nv;i++) for(int j=0;j<p->nv;j++) if(!strcmp(q->nm[i],p->nm[j])){ q->V[i]=p->V[j]; break; } float*t=q->mem; q->mem=p->mem; p->mem=t; n->st[7]=o->st[7]; }
+    if(n==wat&&bad&&o->x&&n->x){ Ex*t=n->x; n->x=o->x; o->x=t; n->st[7]=o->st[7]; }     /* a typing error: the last good code goes on */
+    if(same){ memcpy(n->st,o->st,sizeof n->st); memcpy(n->f,o->f,sizeof n->f); n->b=o->b; o->b=0; } n->own=o->own; o->own=0; n->gen=o->gen;
+    for(int pass=0;pass<2;pass++) for(int i=0;i<n->nk;i++){ E*k=n->k[i]; for(int j=0;j<o->nk&&!k->met;j++){ E*q=o->k[j]; if(!q||q->d!=k->d||(!pass&&(q->sum!=k->sum||k->d==&DL))) continue; k->met=1; carry(q,k,keep,wat,bad); efree(q); o->k[j]=0; } } }
+Avs*avs_edit(Avs*o,const uint8_t*d,size_t n,int want,int keep,char*err,int cap){
+    if(cap>0) *err=0; if(n<25||memcmp(d,"Nullsoft AVS Preset 0.",22)) return o; Avs*a=calloc(1,sizeof*a); if(!a) return o; a->want=want; a->err=err; a->ecap=cap; a->root=list(a,d+24,n-24); if(!a->root){ free(a); return o; } a->err=0; ex_errpos=a->epos; if(!o) return a;
+    a->w=o->w; a->h=o->h; a->n=o->n; a->gen=o->gen; a->fb=o->fb; a->tmp=o->tmp; o->fb=o->tmp=0; memcpy(a->sav,o->sav,sizeof a->sav); memset(o->sav,0,sizeof o->sav); carry(o->root,a->root,keep,a->wat,*err!=0); avs_free(o); return a; }
+double avs_var(Avs*a,const char*n){ if(a&&a->wat&&a->wat->x) for(int i=0;i<a->wat->x->nv;i++) if(!strcmp(a->wat->x->nm[i],n)) return a->wat->x->V[i]; return 0; }
 Avs*avs_load(const uint8_t*d,size_t n,char*report,int cap){
     if(report&&cap>0) *report=0; else report=0; if(n<24||memcmp(d,"Nullsoft AVS Preset 0.",22)||(d[22]!='1'&&d[22]!='2')||d[23]!=26) return 0; Avs*a=calloc(1,sizeof*a); if(!a) return 0; ex_reset(); a->rep=report; a->cap=cap; a->root=list(a,d+24,n-24); a->rep=0; if(!a->root){ free(a); return 0; } return a; }
 void avs_frame(Avs*a,uint32_t*px,int w,int h,const ScopeIn*in){

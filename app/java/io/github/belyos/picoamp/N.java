@@ -33,6 +33,8 @@ final class N {
     static native boolean scope(Bitmap b);
     /** Loads an AVS preset. Null or empty = fine, "!" = unusable, else the names of unsupported effects. */
     static native String loadavs(byte[] f);
+    /** Swaps the running preset for an edited one. want = number of the effect being worked on; returns the first error in its code or null. */
+    static native String editavs(byte[] f, int want, boolean keep);
     /** Called from the audio thread when a track has finished. */
     static void ended(boolean hasNext) { P.main.post(() -> P.onEnded(hasNext)); }
 }

@@ -70,3 +70,18 @@ exec3(a,b,c)|a, then b, then c
 assign(a,b)|a = b
 megabuf(p)|memory cell number p
 gmegabuf(p)|shared memory
++d|distance from the centre, 1 in the corners
++r|angle around the centre in radians
++alpha|how much of the new picture, 0 to 1
++isbeat|-1 on a beat, else 1
++islbeat|-1 while a beat lasts, else 1
++bi|brightness of the light, 0 to 1
++iw|image width
++ih|image height
++sizex|width of this ball
++sizey|height of this ball
++enabled|1 draws the list, 0 skips it
++clear|1 starts with a black picture
++beat|1 while there is a beat, can be changed
++alphain|strength of blend in, 0 to 1
++alphaout|strength of blend out, 0 to 1

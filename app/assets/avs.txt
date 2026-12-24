@@ -1,0 +1,68 @@
+=Winamp Brightness|22
+=Winamp Interleave|23
+=Winamp Grain|24
+=Winamp ClearScreen|25
+=Winamp Mirror|26
+=Winamp Starfield|27
+=Winamp Text|28
+=Winamp Bump|29
+=Winamp Mosaic|30
+=Winamp AVI|32
+=Nullsoft Picture|34
+=Winamp Interf|41
+-2|Effect list|L|n~|enabled clear beat alphain alphaout w h|b<0.1:Clear every frame:0|e<8.5:Blend in:0:Ignore/Replace/50-50/Maximum/Additive/Subtract 1/Subtract 2/Every other line/Every other pixel/XOR/Adjustable/Multiply/Buffer/Minimum|e<16.5:Blend out:0:Replace~0/Ignore~1/50-50~3/Maximum~2/Additive~5/Subtract 1~4/Subtract 2~7/Every other line~6/Every other pixel~9/XOR~8/Adjustable~11/Multiply~10/Buffer~13/Minimum~12|i:Alpha in:128:0:255|i:Alpha out:128:0:255|u:Buffer in:0:1/2/3/4/5/6/7/8|u:Buffer out:0:1/2/3/4/5/6/7/8|b:Invert buffer in:0|b:Invert buffer out:0|b:Only on beat:0|i:Frames after a beat:1:0:60
+0|Simple|R||e<0.2:Style:2:Solid spectrum/Line spectrum/Line scope/Solid scope|e<2.2:Channel:2:Left/Right/Middle|e<4.2:Position:2:Top/Bottom/Centre|b<6.1:Dots:0|C:Colours:FFFFFF
+1|Dot Plane|R||i:Turn speed:5:-50:50|c:Bottom:186B1C|c:Low:230A2A|c:Middle:2A1D74|c:High:9036D9|c:Top:FF886B|i:Tilt:20:-90:90|x:4:0
+2|Oscilloscope Star|R||e<2.2:Channel:2:Left/Right/Middle|e<4.2:Position:2:Left/Right/Centre|C:Colours:FFFFFF|i:Size:8:0:64|i:Turn speed:3:-32:32
+3|Fadeout|T||i:Speed:16:0:92|c:Fade to:000000
+4|Blitter Feedback|T||i:Zoom:30:0:256|i:Zoom on beat:30:0:256|b:50-50 blend:0|b:Use beat zoom:0|b:Smooth:1
+5|OnBeat Clear|R||c:Colour:FFFFFF|b:50-50 blend:0|i:Every n beats:1:0:100
+6|Blur|T||e:Strength:1:Off/Medium/Light/Heavy|b:Round up:0
+7|Bass Spin|R||b<0.1:Left:1|b<1.1:Right:1|c:Left colour:FFFFFF|c:Right colour:FFFFFF|b:Filled:1
+8|Moving Particle|R||n<0.1|b<1.1:Beat size:0|c:Colour:FFFFFF|i:Distance:16:0:32|i:Size:8:1:128|i:Size on beat:8:1:128|e:Blend:1:Replace/Additive/50-50/Render mode
+9|Roto Blitter|T||i:Zoom:31:0:256|i:Angle:33:0:64|b:50-50 blend:0|b:Reverse on beat:0|i:Reverse slowly:0:0:16|i:Zoom on beat:31:0:256|b:Use beat zoom:0|b:Smooth:1
+10|SVP|-||
+11|Colorfade|T||n<0.1|b<1.1:Random on beat:0|b<2.1:Beat values:0|i:Fader 1:8:-32:32|i:Fader 2:-8:-32:32|i:Fader 3:-8:-32:32|i:Beat fader 1:8:-32:32|i:Beat fader 2:-8:-32:32|i:Beat fader 3:-8:-32:32
+12|Color Clip|T||e:Which pixels:1:Off/Darker/Brighter/Similar|c:Than:202020|c:Turn into:000000|i:Distance:10:0:255
+13|Rotating Stars|R||C:Colours:FFFFFF
+14|Ring|R||e<2.2:Channel:2:Left/Right/Middle|e<4.2:Position:2:Left/Right/Centre|C:Colours:FFFFFF|i:Size:8:0:64|e:Source:0:Oscilloscope/Spectrum
+15|Movement|T|w h b x y d r|m:Effect:32767:None~0/Slight Fuzzify~1/Shift Rotate Left~2/Big Swirl Out~3/Medium Swirl~4/Sunburster~5/Swirl To Center~6/Blocky Partial Out~7/Swirling Around Both Ways~8/Bubbling Outward~9/Bubbling Outward With Swirl~10/5 Pointed Distro~11/Tunneling~12/Bleedin'~13/Shifted Big Swirl Out~14/Psychotic Beaming Outward~15/Cosine Radial 3-way~16/Spinny Tube~17/Radial Swirlies~18/Swill~19/Gridley~20/Grapevine~21/Quadrant~22/6-way Kaleida~23/Own code~32767|M:d=d*0.97;\nr=r+0.02;|b:50-50 blend:0|b<0.1:Push pixels:0|b<1.1:Toggle on beat:0|b:Rectangular:0|b:Smooth:1|b:Wrap:0
+16|Scatter|T||n
+17|Dot Grid|R||C:Colours:FFFFFF|i:Spacing:16:2:100|i:Speed X:128:-512:512|i:Speed Y:128:-512:512|e:Blend:0:Replace/Additive/50-50/Render mode
+18|Buffer Save|M||e:Action:0:Save/Restore/Alternate, save first/Alternate, restore first|e:Buffer:0:1/2/3/4/5/6/7/8|e:Blend:0:Replace/50-50/Additive/Every other pixel/Subtract 1/Every other line/XOR/Maximum/Minimum/Subtract 2/Multiply/Adjustable|i:Alpha:128:0:255
+19|Dot Fountain|R||i:Turn speed:5:-50:50|c:Bottom:186B1C|c:Low:230A2A|c:Middle:2A1D74|c:High:9036D9|c:Top:FF886B|i:Tilt:20:-90:90|x:4:0
+20|Water|T||n
+21|Comment|-||
+22|Brightness|T||n|B:Blend:0|i:Red:0:-4096:4096|i:Green:0:-4096:4096|i:Blue:0:-4096:4096|x:4:0|c:Colour to skip:000000|b:Skip that colour:0|i:Distance:16:0:255
+23|Interleave|T||n|i:Columns:0:0:64|i:Rows:1:0:64|c:Colour:000000|B:Blend:0|b:On beat:0|i:Columns on beat:0:0:64|i:Rows on beat:1:0:64|i:Duration:4:0:64
+24|Grain|T||n|B:Blend:0|i:Amount:50:0:100|b:Static:0
+25|Clear Screen|R||n|c:Colour:000000|B:Blend:0:1|b:First frame only:0
+26|Mirror|T||n|b<0.1:Top to bottom:1|b<1.1:Bottom to top:0|b<2.1:Left to right:0|b<3.1:Right to left:0|b:Random on beat:0|b:Smooth:0|i:Slowness:4:1:16
+27|Starfield|R||n|c:Colour:FFFFFF|B:Blend:0|f:Speed:6:0.1:20|i:Stars:350:100:4095|b:On beat:0|f:Speed on beat:4:0.1:20|i:Duration:15:1:100
+28|Text|-||
+29|Bump|T|w h isbeat x y islbeat bi|n|b:On beat:0|i:Duration:15:0:100|i:Depth:30:1:100|i:Depth on beat:100:1:100|B:Blend:0|S120:x=0.5+cos(t)*0.3;\ny=0.5+sin(t)*0.3;\nt=t+0.1;~~t=0;|b:Show light:0|b:Invert:0|b:Old range:0|e:Depth from:0:Picture/Buffer 1/Buffer 2/Buffer 3/Buffer 4/Buffer 5/Buffer 6/Buffer 7/Buffer 8
+30|Mosaic|T||n|i:Squares:50:1:100|i:Squares on beat:8:1:100|B:Blend:0|b:On beat:0|i:Duration:15:1:100
+31|Water Bump|T||n|i:Density:6:2:10|i:Depth:600:100:2000|b:Random place:1|e:X:1:Left/Centre/Right|e:Y:1:Top/Centre/Bottom|i:Radius:40:10:100|x:4:0
+32|AVI|-||
+33|Custom BPM|M||n|b:Fixed beat:1|b:Skip beats:0|b:Invert beat:0|i:Milliseconds:500:200:10000|i:Beats to skip:1:1:16|i:Skip at the start:0:0:64
+34|Picture|-||
+35|Dynamic Distance Modifier|T|w h b d|V3120:d=d*(1+0.1*sin(d*9+t));~t=t+0.05;~~|b:50-50 blend:0|b:Smooth:1
+36|Superscope|R|w h b n i v x y red green blue linesize skip drawmode|V3120:x=i*2-1;\ny=v*0.5;~~~n=300;|e<0.2:Channel:2:Left/Right/Middle|b<2.1:Spectrum:0|C:Colours:FFFFFF|e:Draw:1:Dots/Lines
+37|Invert|T||n
+38|Unique Tone|T||n|c:Colour:FFFFFF|B:Blend:0|b:Invert:0
+39|Timescope|R||n|c:Colour:FFFFFF|B:Blend:0:1|e:Channel:2:Left/Right/Middle|i:Bands:576:16:576
+40|Set Render Mode|M||e<0.8:Blend:1:Replace/Additive/Maximum/50-50/Subtract 1/Subtract 2/Multiply/Adjustable/XOR/Minimum|i<8.8:Alpha:128:0:255|i<16.7:Line width:1:1:64|n<31.1
+41|Interferences|T||n|i:Copies:2:0:8|i:Start angle:0:0:255|i:Distance:10:0:64|i:Alpha:128:0:255|i:Turn speed:0:-32:32|B:Blend:0|i:Distance on beat:32:0:64|i:Alpha on beat:192:0:255|i:Turn on beat:25:-32:32|b:Separate RGB:1|b:On beat:1|f:Speed:0.2:0.01:1.28
+42|Dynamic Shift|T|w h b x y alpha|V012:t=0;~x=sin(t)*8;\ny=cos(t)*8;\nt=t+0.1;~|b:50-50 blend:0|b:Smooth:1
+43|Dynamic Movement|T|w h b x y d r alpha|V3120:d=d*0.95;\nr=r+t;~t=sin(gettime(0))*0.05;~~|b:Smooth:1|b:Rectangular:0|i:Grid X:16:2:64|i:Grid Y:16:2:64|b:Blend:0|b:Wrap:0|e:Source:0:Picture/Buffer 1/Buffer 2/Buffer 3/Buffer 4/Buffer 5/Buffer 6/Buffer 7/Buffer 8|b:Alpha only:0
+44|Fast Brightness|T||e:Factor:0:x 2/x 0.5/Off
+45|Color Modifier|T|w h beat red green blue|V3120:red=red*0.9;~~~|b:Recompute every frame:1
+Channel Shift|Channel Shift|T||e:Order:1020:RGB~1183/RBG~1020/BRG~1018/BGR~1022/GBR~1019/GRB~1021|b:Random on beat:1
+Color Reduction|Color Reduction|T||x:260:0|i:Bits:3:1:8
+Multiplier|Multiplier|T||e:Factor:3:Everything white/x 8/x 4/x 2/x 0.5/x 0.25/x 0.125/Only white
+Holden03: Convolution Filter|Convolution Filter|T||n|b:Wrap:0|b:Absolute:0|b:Two passes:0|K:Matrix:0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,0,0,0,-1,5,-1,0,0,0,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0|i:Offset:0:-255:255|i:Divide by:1:1:64
+Color Map|Color Map|-||e:Key:4:Red/Green/Blue/Sum/Brightest/Average|e:Blend:0:Replace/Additive/Maximum/Minimum/50-50/Subtract 1/Subtract 2/Multiply/XOR/Adjustable|e:Change on beat:0:Never/Random/In order|x:4:0
+Trans: Normalise|Normalise|T||n
+Misc: Buffer blend|Buffer Blend|M||n|e:Write to:0:Picture/Buffer 1/Buffer 2/Buffer 3/Buffer 4/Buffer 5/Buffer 6/Buffer 7/Buffer 8|e:Read from:1:Picture/Buffer 1/Buffer 2/Buffer 3/Buffer 4/Buffer 5/Buffer 6/Buffer 7/Buffer 8|e:Blend:0:Replace/Additive/Maximum/50-50/Subtract 1/Subtract 2/Multiply/Adjustable/XOR/Minimum
+Acko.net: Texer II|Texer II|R|w h b n i v x y iw ih sizex sizey red green blue skip|x:4:1|x:260:0|b:Resize:0|b:Wrap:0|b:Coloured:1|x:4:0|S0123:n=40;~t=t+0.02;~~x=cos(i*$PI*2+t)*0.7;\ny=sin(i*$PI*2+t)*0.7+v*0.3;\nred=i; green=0.5; blue=1-i;
+Jheriko : Global|Global|M|w h b|x:28:0|Z012:~~

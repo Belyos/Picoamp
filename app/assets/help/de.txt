@@ -70,3 +70,18 @@ exec3(a,b,c)|a, b und c nacheinander
 assign(a,b)|a = b
 megabuf(p)|Speicherplatz Nummer p
 gmegabuf(p)|gemeinsamer Speicher
++d|Abstand von der Mitte, 1 in den Ecken
++r|Winkel um die Mitte, in Radiant
++alpha|wie viel vom neuen Bild, 0 bis 1
++isbeat|-1 bei einem Beat, sonst 1
++islbeat|-1, solange der Beat nachwirkt, sonst 1
++bi|Helligkeit des Lichts, 0 bis 1
++iw|Bildbreite des Punkts
++ih|Bildhöhe des Punkts
++sizex|Breite dieser Kugel
++sizey|Höhe dieser Kugel
++enabled|1 zeichnet die Liste, 0 überspringt sie
++clear|1 beginnt mit schwarzem Bild
++beat|1 bei einem Beat, lässt sich ändern
++alphain|Stärke beim Hineinmischen, 0 bis 1
++alphaout|Stärke beim Herausmischen, 0 bis 1
