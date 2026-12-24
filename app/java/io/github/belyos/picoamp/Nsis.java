@@ -22,9 +22,9 @@ final class Nsis {
             byte[] a = unpack(f, p, f.length, MAX); int n = i(a, 0); if (n < 0 || n > a.length - 4) return r; h = Arrays.copyOfRange(a, 4, 4 + n); int s = 4 + n;
             for (int q = s; q <= a.length - 4; ) { n = i(a, q); if (n < 0 || n > a.length - q - 4) break; if (at(a, q + 4, AVS)) found.put(q - s, Arrays.copyOfRange(a, q + 4, q + 4 + n)); q += 4 + n; }
         }
-        /* the script says "write block X to file Y": two numbers next to each other, where they are depends on the version */
+        /* the script says "write block X to file Y": two numbers next to each other, where they are depends on the version. Usually command 20 stands before them */
         int s = i(h, 28), e = i(h, 36); if (s < 0 || s > h.length) s = 0; if (e <= s || e > h.length) e = h.length; boolean wide = at(h, s, "\0\0"); HashMap<Integer, String> names = new HashMap<>();
-        for (int q = 0; q <= h.length - 8; q += 4) if (found.containsKey(i(h, q + 4))) { String n = str(h, s, i(h, q), e, wide); if (n != null) names.putIfAbsent(i(h, q + 4), n); }
+        for (int pass = 0; pass < 2; pass++) for (int q = 8; q <= h.length - 8; q += 4) if ((pass == 1 || i(h, q - 8) == 20) && found.containsKey(i(h, q + 4))) { String n = str(h, s, i(h, q), e, wide); if (n != null) names.putIfAbsent(i(h, q + 4), n); }
         int k = 0; for (Map.Entry<Integer, byte[]> x : found.entrySet()) { k++; String n = names.get(x.getKey()); if (n == null) n = "Preset " + k + ".avs"; while (r.containsKey(n)) n = n.replaceAll("(?i)\\.avs$", "") + " " + k + ".avs"; r.put(n, x.getValue()); } return r;
     }
     private static String str(byte[] h, int s, int o, int e, boolean wide) {
