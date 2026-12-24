@@ -15,5 +15,6 @@ Also new since 0.4:
 - The minimize button turns the player into a small floating window with your skin, while music is playing
 - The media card in the notification area takes its colours from the skin
 - Fixed: "alpha only" in Dynamic Movement, which made some presets black or white
+- Fixed: the time could disappear in the floating window and on the media card while paused
 
 Take the `arm64-v8a` file unless you have a very old phone. If it doesn't install, use `universal`.

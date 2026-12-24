@@ -222,7 +222,7 @@ public final class Main extends Activity {
         void reveal() { if (rowH <= 0 || bm == null) return; N.rect(H, r); float y = P.cur * rowH, h = (r[3] - r[1]) * S; if (P.cur >= 0 && (y < sc || y + rowH > sc + h)) sc = y - h / 3; sc = Math.max(0, Math.min(sc, max())); }
         int seen = -2;
         @Override protected void onDraw(Canvas c) {
-            if (mini && bm != null) { if (miniState != P.state) try { setPictureInPictureParams(miniLook()); } catch (RuntimeException e) { } N.draw(bm, H, 0, 1); src.set(0, 0, W, 116); dst.set(0, 0, getWidth(), getHeight()); p.setFilterBitmap(getWidth() < 2 * W); c.drawBitmap(bm, src, dst, p); if (P.state == 1 && P.ui != null) postInvalidateOnAnimation(); return; }
+            if (mini && bm != null) { if (miniState != P.state) try { setPictureInPictureParams(miniLook()); } catch (RuntimeException e) { } N.draw(bm, H, 0, 1); src.set(0, 0, W, 116); dst.set(0, 0, getWidth(), getHeight()); p.setFilterBitmap(getWidth() < 2 * W); c.drawBitmap(bm, src, dst, p); if (P.state == 1 && P.ui != null) postInvalidateOnAnimation(); else if (P.state == 2 && P.ui != null) postInvalidateDelayed(250); return; }
             if (full) { drawScope(c, 0, 0, getWidth(), getHeight()); return; }
             if (bm == null) return; N.rect(H, r); if (seen != P.cur) { seen = P.cur; if (!inList) reveal(); } if (fl.computeScrollOffset()) { sc = fl.getCurrY(); postInvalidateOnAnimation(); } float mx = max(); sc = Math.max(0, Math.min(sc, mx));
             N.draw(bm, H, mx > 0 ? sc / mx : 0, mx > 0 ? .5f : 1); dst.set(ox, oy, ox + Math.round(W * S), oy + Math.round(H * S)); p.setFilterBitmap(false); c.drawBitmap(bm, null, dst, p);
