@@ -10,5 +10,9 @@ typedef struct {
 } ScopeIn;
 /* code: init, frame, beat, point. Returns 0 and fills err (section, line, text) on failure; the old program keeps running. */
 int  scope_set(const char *const code[4], char *err, int cap);
+/* same, but keep=1 carries the variables of the running program over, so editing does not restart the picture */
+int  scope_edit(const char *const code[4], char *err, int cap, int keep);
+extern int ex_errpos;               /* byte offset of the last error inside its section */
+double scope_var(const char *name);
 void scope_frame(uint32_t *px, int w, int h, const ScopeIn *in);   /* 0xAABBGGRR */
 #endif

@@ -1,0 +1,72 @@
+x|Position quer: -1 links, 1 rechts
+y|Position hoch: -1 oben, 1 unten
+i|wo auf der Linie: 0 am Anfang, 1 am Ende
+v|Wellenform an dieser Stelle, -1 bis 1
+n|Anzahl Punkte
+b|1, wenn gerade ein Beat ist
+time|Sekunden seit dem Start
+dt|Sekunden seit dem letzten Bild
+w|Bildbreite in Pixeln
+h|Bildhöhe in Pixeln
+red|Rot, 0 bis 1
+green|Grün, 0 bis 1
+blue|Blau, 0 bis 1
+linesize|Strichdicke
+skip|1 lässt diesen Punkt weg
+drawmode|1 Linien, 0 Punkte
+bass|Bässe, 0 bis 1
+mid|Mitten, 0 bis 1
+treb|Höhen, 0 bis 1
+nch|Anzahl Tracker-Kanäle
+mod|1, wenn ein Tracker-Modul läuft
+fade|wie viel vom alten Bild bleibt, 0 bis 1
+zoom|altes Bild vergrößern, 1 = gar nicht
+rot|altes Bild drehen, pro Bild
+dx|altes Bild seitlich schieben
+dy|altes Bild hoch oder runter schieben
+note(c)|Tonhöhe von Kanal c, 60 = mittleres C
+vol(c)|Lautstärke von Kanal c, 0 bis 1
+trig(c)|springt bei neuer Note auf 1 und klingt ab
+pan(c)|Kanal c: -1 links, 1 rechts
+fx(c)|Effekt auf Kanal c
+ins(c)|Instrument auf Kanal c
+sin(a)|Sinus
+cos(a)|Kosinus
+tan(a)|Tangens
+asin(a)|Arkussinus
+acos(a)|Arkuskosinus
+atan(a)|Arkustangens
+atan2(y,x)|Winkel zum Punkt x,y
+sqr(a)|a mal a
+sqrt(a)|Wurzel
+invsqrt(a)|1 durch Wurzel
+pow(a,b)|a hoch b
+exp(a)|e hoch a
+log(a)|natürlicher Logarithmus
+log10(a)|Zehnerlogarithmus
+abs(a)|Betrag, ohne Minus
+min(a,b)|der kleinere Wert
+max(a,b)|der größere Wert
+sign(a)|-1, 0 oder 1
+rand(a)|Zufallszahl von 0 bis a-1
+floor(a)|abrunden
+ceil(a)|aufrunden
+frac(a)|Teil hinter dem Komma
+mix(a,b,t)|von a nach b, t = 0 bis 1
+sigmoid(a,b)|weiche Stufe von 0 nach 1
+if(a,b,c)|wenn a, dann b, sonst c
+above(a,b)|1, wenn a größer ist
+below(a,b)|1, wenn a kleiner ist
+equal(a,b)|1, wenn beide gleich sind
+band(a,b)|1, wenn beide nicht 0 sind
+bor(a,b)|1, wenn eins nicht 0 ist
+bnot(a)|1, wenn a = 0
+getosc(p,w,c)|Wellenform an Stelle p, 0 bis 1
+getspec(p,w,c)|Spektrum an Stelle p, 0 bis 1
+gettime(a)|Sekunden seit dem Start minus a
+loop(k,a)|a k-mal ausführen
+exec2(a,b)|erst a, dann b
+exec3(a,b,c)|a, b und c nacheinander
+assign(a,b)|a = b
+megabuf(p)|Speicherplatz Nummer p
+gmegabuf(p)|gemeinsamer Speicher

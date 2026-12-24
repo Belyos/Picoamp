@@ -19,7 +19,8 @@ static Ex*prog;
 
 /* ---------------- compiler ---------------- */
 typedef struct { const char*s,*p; Ex*g; Stk*c; char*err; int cap,bad,depth,sec,lab; } C;
-static void fail(C*c,const char*m){ if(c->bad) return; c->bad=1; int l=1; for(const char*q=c->s;q<c->p;q++) if(*q=='\n') l++; static const char*S[4]={"init","frame","beat","point"}; snprintf(c->err,c->cap,"%s:%d: %s",S[c->sec],l,m); }
+int ex_errpos;
+static void fail(C*c,const char*m){ if(c->bad) return; c->bad=1; ex_errpos=(int)(c->p-c->s); int l=1; for(const char*q=c->s;q<c->p;q++) if(*q=='\n') l++; static const char*S[4]={"init","frame","beat","point"}; snprintf(c->err,c->cap,"%s:%d: %s",S[c->sec],l,m); }
 static double bin(int op,double x,double y);
 static int em(C*c,int op,int i,double k){ Stk*q=c->c;
     if(q->n>c->lab&&op==O_NEG&&q->o[q->n-1].op==O_K){ q->o[q->n-1].k=-q->o[q->n-1].k; return q->n-1; }
@@ -48,7 +49,7 @@ static void prim(C*c){
         if(!strcmp(b,"assign")){ ws(c); char q[24]; int m=0; const char*s=c->p; while(isalnum((uint8_t)*c->p)||*c->p=='_'){ if(m<23) q[m++]=(char)tolower((uint8_t)*c->p); c->p++; } q[m]=0; ws(c); if((!strcmp(q,"megabuf")||!strcmp(q,"gmegabuf"))&&*c->p=='('){ c->p++; block(c); need(c,")"); need(c,","); block(c); em(c,*q=='g'?O_GS:O_MS,0,0); need(c,")"); return; } if(!m){ c->p=s; fail(c,"assign needs a variable"); return; } int v=var(c,q); need(c,","); block(c); em(c,O_S,v,0); need(c,")"); return; }
         if(!strcmp(b,"megabuf")||!strcmp(b,"gmegabuf")){ int G=*b=='g',L=G?O_GL:O_ML; block(c); need(c,")"); int a=asg(c); if(a<0){ em(c,L,0,0); return; } if(a!=O_DUP){ em(c,O_DUP,0,0); em(c,L,0,0); } expr(c); if(a!=O_DUP) em(c,a,0,0); em(c,G?O_GS:O_MS,0,0); return; }
         for(int f=0;f<F_N;f++) if(!strcmp(b,FT[f].n)){ for(int i=0;i<FT[f].a;i++){ if(i) need(c,","); block(c); } need(c,")"); em(c,O_F,f,0); return; }
-        char m[60]; snprintf(m,sizeof m,"unknown function '%s'",b); fail(c,m); return;
+        char m[60]; snprintf(m,sizeof m,"unknown function '%s'",b); c->p=p; fail(c,m); return;
     }
     fail(c,*p?"unexpected character":"unexpected end");
 }
@@ -109,10 +110,14 @@ void ex_run(Ex*g,int slot){
         case O_ML: case O_GL: { const float*m=o->op==O_ML?g->mem:gmem; r=m&&x>=0&&x<MEM?m[(int)x]:0; break; } case O_MS: case O_GS: store(o->op==O_MS?&g->mem:&gmem,x,y); continue;
         default: if(FT[o->op-64].a==3) r=fn(o->op-64,o->a); else { double a[2]={x,y}; r=fn(o->op-64,a); } }
         if(!(fabs(r)<1e30)) r=0; *o->d=r; } }
-int scope_set(const char*const code[4],char*err,int cap){
+int scope_set(const char*const code[4],char*err,int cap){ return scope_edit(code,err,cap,0); }
+double scope_var(const char*n){ if(prog) for(int i=0;i<prog->nv;i++) if(!strcmp(prog->nm[i],n)) return prog->V[i]; return 0; }
+int scope_edit(const char*const code[4],char*err,int cap,int keep){
     if(cap) err[0]=0; Ex*g=ex_new(XN); if(!g) return 0; double*V=g->V;
     for(int k=0;k<4;k++)if(!ex_comp(g,k,code[k],err,cap)){ ex_free(g); return 0; }
-    ex_free(prog); prog=g; V[X_n]=100; V[X_red]=V[X_green]=V[X_blue]=1; V[X_linesize]=1; V[X_drawmode]=1; V[X_fade]=.85; V[X_zoom]=1; V[X_w]=V[X_h]=300; static const ScopeIn z; In=&z; ex_budget=4000000; ex_run(g,0); return 1;
+    Ex*old=prog; prog=g; V[X_n]=100; V[X_red]=V[X_green]=V[X_blue]=1; V[X_linesize]=1; V[X_drawmode]=1; V[X_fade]=.85; V[X_zoom]=1; V[X_w]=V[X_h]=300; static const ScopeIn z; In=&z; ex_budget=4000000; ex_run(g,0);
+    if(old&&keep){ for(int i=X_FIX;i<g->nv;i++) for(int j=X_FIX;j<old->nv;j++) if(!strcmp(g->nm[i],old->nm[j])) V[i]=old->V[j]; float*t=g->mem; g->mem=old->mem; old->mem=t; }
+    ex_free(old); return 1;
 }
 
 /* ---------------- drawing ---------------- */

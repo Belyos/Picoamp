@@ -13,13 +13,16 @@ done
 "$BT/aapt2" link -o $O/base.apk -I "$JAR" -A app/assets --manifest app/AndroidManifest.xml --java $O/gen $O/res.zip --auto-add-overlay
 javac -nowarn -Xlint:-options -source 11 -target 11 -classpath "$JAR" -d $O/cls $(find app/java $O/gen -name '*.java')
 cat > $O/keep.txt <<K
+-allowaccessmodification
+-repackageclasses ''
 -keep class io.github.belyos.picoamp.Main { <init>(); }
 -keep class io.github.belyos.picoamp.Svc { <init>(); }
 -keepclasseswithmembernames class * { native <methods>; }
 -keep class io.github.belyos.picoamp.N { static void ended(boolean); native <methods>; }
 K
 java -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 28 --lib "$JAR" --pg-conf $O/keep.txt --output $O/apk $(find $O/cls -name '*.class')
-cp $O/base.apk $O/un.apk; (cd $O/apk; zip -q -9 ../un.apk classes.dex; zip -q -0 -r ../un.apk lib)
+# small files, then the page-aligned libraries, then the big dex: hardly any padding
+cp $O/base.apk $O/un.apk; (cd $O/apk; zip -q -0 -r ../un.apk lib; zip -q -9 ../un.apk classes.dex)
 "$BT/zipalign" -f -P 16 4 $O/un.apk $O/al.apk
 "$BT/apksigner" sign --ks "${KEYSTORE:?set KEYSTORE}" --ks-pass env:KSPASS --out $O/picoamp.apk $O/al.apk
 ls -l $O/picoamp.apk

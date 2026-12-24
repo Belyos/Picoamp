@@ -1,0 +1,72 @@
+x|across: -1 left, 1 right
+y|down: -1 top, 1 bottom
+i|place on the line: 0 start, 1 end
+v|waveform at this place, -1 to 1
+n|number of points
+b|1 while there is a beat
+time|seconds since start
+dt|seconds since the last frame
+w|picture width in pixels
+h|picture height in pixels
+red|red, 0 to 1
+green|green, 0 to 1
+blue|blue, 0 to 1
+linesize|line width
+skip|1 leaves this point out
+drawmode|1 lines, 0 dots
+bass|bass level, 0 to 1
+mid|mid level, 0 to 1
+treb|treble level, 0 to 1
+nch|number of tracker channels
+mod|1 while a tracker module plays
+fade|how much of the last frame stays, 0 to 1
+zoom|enlarge the last frame, 1 = off
+rot|turn the last frame
+dx|move the last frame sideways
+dy|move the last frame up or down
+note(c)|pitch of channel c, 60 = middle C
+vol(c)|volume of channel c, 0 to 1
+trig(c)|jumps to 1 on a new note, then fades
+pan(c)|channel c: -1 left, 1 right
+fx(c)|effect on channel c
+ins(c)|instrument on channel c
+sin(a)|sine
+cos(a)|cosine
+tan(a)|tangent
+asin(a)|arc sine
+acos(a)|arc cosine
+atan(a)|arc tangent
+atan2(y,x)|angle of the point x,y
+sqr(a)|a times a
+sqrt(a)|square root
+invsqrt(a)|1 / square root
+pow(a,b)|a to the power of b
+exp(a)|e to the power of a
+log(a)|natural logarithm
+log10(a)|logarithm to base 10
+abs(a)|without the minus
+min(a,b)|the smaller one
+max(a,b)|the bigger one
+sign(a)|-1, 0 or 1
+rand(a)|random number from 0 to a-1
+floor(a)|round down
+ceil(a)|round up
+frac(a)|part after the point
+mix(a,b,t)|from a to b, t = 0 to 1
+sigmoid(a,b)|soft step from 0 to 1
+if(a,b,c)|if a then b else c
+above(a,b)|1 if a is bigger
+below(a,b)|1 if a is smaller
+equal(a,b)|1 if both are the same
+band(a,b)|1 if both are not 0
+bor(a,b)|1 if one is not 0
+bnot(a)|1 if a = 0
+getosc(p,w,c)|waveform at p, 0 to 1
+getspec(p,w,c)|spectrum at p, 0 to 1
+gettime(a)|seconds since start minus a
+loop(k,a)|run a k times
+exec2(a,b)|a, then b
+exec3(a,b,c)|a, then b, then c
+assign(a,b)|a = b
+megabuf(p)|memory cell number p
+gmegabuf(p)|shared memory

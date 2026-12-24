@@ -26,7 +26,10 @@ final class N {
     static native void rect(int h, int[] r);
     static native int color(int i);
     /** init, frame, beat, point as UTF-8. Returns null or an error message. */
-    static native String setscope(byte[][] code);
+    static native String setscope(byte[][] code, boolean keep);
+    /** Byte offset of the last error inside its section. */
+    static native int errpos();
+    static native double scopevar(String name);
     static native boolean scope(Bitmap b);
     /** Loads an AVS preset. Null or empty = fine, "!" = unusable, else the names of unsupported effects. */
     static native String loadavs(byte[] f);
